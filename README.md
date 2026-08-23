@@ -49,6 +49,7 @@ The project is in its initial planning stage. A mobile framework, storage model,
 
 ## Design Documents
 
+- [Application stack](designs/application-stack.md)
 - [Hosting and private access options](designs/hosting-access-options.md)
 
 ## License
