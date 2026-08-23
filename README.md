@@ -1,0 +1,52 @@
+# NoRoadLeft
+
+NoRoadLeft is a mobile walking exploration app that turns a neighborhood into a completion game. Instead of finding the shortest route, it encourages people to walk streets they have not explored before.
+
+The map distinguishes visited and unvisited road segments. Walk data can come from live phone GPS recording or an activity recorded on a Garmin watch. NoRoadLeft matches each track to nearby streets, and progress accumulates over time so users can fill in neighborhoods and measure how much they have explored.
+
+The intended walking experience requires minimal interaction: start a walk, put the phone away, explore, and review the updated map afterward.
+
+## MVP Scope
+
+- Display nearby streets using OpenStreetMap data.
+- Record walks using the phone's GPS.
+- Import walks recorded on a Garmin watch.
+- Match recorded tracks to street segments.
+- Persist which segments have been explored.
+- Visually distinguish explored and unexplored roads.
+- Report neighborhood completion and unique miles walked.
+- Suggest exploration-weighted routes for a requested distance.
+- Export suggested routes as Garmin-compatible GPX files with navigation cues.
+
+## Routing Concept
+
+Streets can be represented as a graph whose edges correspond to walkable road segments. Unexplored edges receive a greater reward than previously visited edges. A future route planner can search this graph for a loop near a requested distance while balancing:
+
+- unexplored distance;
+- return distance to the starting point;
+- total route length;
+- sidewalk and walkability constraints;
+- repeated segments.
+
+For example, a user could request a three-mile loop and receive a route that spends as much of that distance as practical on new streets. The resulting route can be exported as GPX, imported onto a Garmin watch, and used for turn guidance while walking.
+
+## Activity Sources and Route Export
+
+Phone and Garmin recordings should feed the same normalized track-processing pipeline. Source-specific adapters are responsible for parsing timestamps, coordinates, elevation, and accuracy metadata before map matching. Duplicate imports must not count the same walk twice.
+
+GPX exports should contain an ordered route geometry plus the route points or course metadata needed for compatible Garmin devices to provide navigation prompts. The exact Garmin import or synchronization method will be selected during implementation; the domain model should not depend on one vendor API.
+
+## Future Ideas
+
+- Neighborhood completion percentages
+- Fog-of-war map visualization
+- Streaks, challenges, and monthly statistics
+- Goals such as walking every road in a neighborhood
+
+## Development Status
+
+The project is in its initial planning stage. A mobile framework, storage model, mapping stack, and test tooling have not yet been selected. Setup and development commands will be documented here once the initial application scaffold is added.
+
+## License
+
+NoRoadLeft is available under the [MIT License](LICENSE).
