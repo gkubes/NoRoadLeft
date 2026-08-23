@@ -97,7 +97,9 @@ To use a different host port, change the left side of the mapping, for example `
 ## Design Documents
 
 - [Application stack](designs/application-stack.md)
+- [Public API registry and change log](designs/apis.md)
 - [Hosting and private access options](designs/hosting-access-options.md)
+- [Phase one public API](designs/public-api-phase-one.md)
 
 ## License
 

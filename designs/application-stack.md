@@ -6,10 +6,10 @@ NoRoadLeft will use a Go backend and a React Native mobile client. The backend w
 
 ## Backend and API Contract
 
-Use Echo v5 through Huma's `humaecho` adapter:
+Use Echo v5 with Huma:
 
 - `github.com/labstack/echo/v5` provides the HTTP server, middleware, and lifecycle.
-- `github.com/danielgtaylor/huma/v2/adapters/humaecho` adapts Echo to Huma.
+- Huma's `humago` adapter is mounted behind Echo v5 until Huma's `humaecho` adapter supports Echo v5. The currently released `humaecho` adapter depends on Echo v4.
 - Huma operations and Go request/response structs are the source of truth for the public API.
 - Huma generates the OpenAPI 3.1 specification and performs request validation.
 
@@ -18,7 +18,9 @@ Initialize the API as follows:
 ```go
 server := echo.New()
 config := huma.DefaultConfig("NoRoadLeft API", "0.1.0")
-api := humaecho.New(server, config)
+apiMux := http.NewServeMux()
+api := humago.New(apiMux, config)
+server.Any("/*", echo.WrapHandler(apiMux))
 ```
 
 Register application endpoints with `huma.Register`. Avoid direct Echo routes for normal API behavior because they bypass Huma validation and OpenAPI generation. Keep API transport structs separate from domain and database types so persistence changes do not accidentally alter the public contract.

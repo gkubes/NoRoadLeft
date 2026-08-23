@@ -1,0 +1,80 @@
+# Public API Registry
+
+This document is the living inventory and change log for NoRoadLeft's app-facing public API. Update it in the same pull request whenever an endpoint, request or response schema, status code, authentication rule, or public behavior changes.
+
+Detailed phase-one design decisions remain in [public-api-phase-one.md](public-api-phase-one.md). The generated OpenAPI document is the authoritative machine-readable contract once an endpoint is implemented; this file records intent, implementation status, and contract history.
+
+## Contract Locations
+
+When the service is running:
+
+- interactive documentation: `GET /docs`
+- OpenAPI 3.1 JSON: `GET /openapi.json`
+- OpenAPI 3.1 YAML: `GET /openapi.yaml`
+
+Application endpoints use the `/api/v1` base path. `/docs`, `/openapi.*`, `/schemas/*`, and `/metrics` are service-support routes rather than versioned application endpoints.
+
+## Status Definitions
+
+- `Implemented`: registered through Huma, included in generated OpenAPI, and covered by an automated test.
+- `Planned`: accepted for the current phase but not yet implemented.
+- `Proposed`: under discussion and not part of the committed contract.
+- `Deprecated`: still available temporarily with a documented replacement and removal target.
+- `Removed`: no longer available; retained only in the change log.
+
+## Implemented Endpoints
+
+| Method | Path | Operation ID | Authentication | Purpose |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/v1/hello` | `get-hello` | None | Temporary service smoke test. |
+
+## Planned Phase-One Endpoints
+
+| Method | Path | Proposed operation ID | Authentication | Purpose |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/v1/cities` | `list-cities` | Required | List supported cities. |
+| `GET` | `/api/v1/cities/{cityId}` | `get-city` | Required | Return city metadata, bounds, and data revisions. |
+| `GET` | `/api/v1/cities/{cityId}/neighborhoods` | `list-city-neighborhoods` | Required | Return neighborhood GeoJSON and user progress. |
+| `GET` | `/api/v1/neighborhoods/{neighborhoodId}` | `get-neighborhood` | Required | Return one neighborhood boundary and progress summary. |
+| `GET` | `/api/v1/neighborhoods/{neighborhoodId}/roads` | `list-neighborhood-roads` | Required | Return viewport-filterable road GeoJSON with exploration state. |
+| `POST` | `/api/v1/activity-imports` | `create-activity-import` | Required | Upload a GPX file and enqueue map matching. |
+| `GET` | `/api/v1/activity-imports/{importId}` | `get-activity-import` | Required | Poll GPX validation and map-matching status. |
+| `GET` | `/api/v1/activities/{activityId}` | `get-activity` | Required | Return an imported activity and progress summary. |
+| `GET` | `/api/v1/activities/{activityId}/matched-roads` | `get-activity-matched-roads` | Required | Return accepted matched road geometry as GeoJSON. |
+
+## Public Contract Conventions
+
+- JSON is the default representation; GPX uploads use `multipart/form-data`.
+- Geographic responses use GeoJSON in WGS 84 with longitude before latitude.
+- Public identifiers are opaque strings. Names and OSM IDs are not resource identifiers.
+- Distances use meters and fields ending in `M`.
+- Timestamps use RFC 3339 UTC.
+- User-scoped resources derive the user from bearer authentication and never accept another user's ID in the path or body.
+- Long collections use cursor pagination with `limit` and `cursor`.
+- Huma's structured error response is used consistently.
+- Geographic reads expose road and boundary data revisions.
+- GPX imports are asynchronous and content-hash idempotent.
+
+## Change Policy
+
+Changes within `/api/v1` must remain backward-compatible. Additive response fields and new optional query parameters are allowed. Removing or renaming fields, changing their meaning or type, making optional input required, or changing successful status codes requires a new API version unless a field was explicitly experimental.
+
+For every public API change:
+
+1. update or add the Huma operation and transport structs;
+2. update behavioral tests;
+3. regenerate and review the OpenAPI contract;
+4. update the endpoint inventory above; and
+5. append a dated entry below.
+
+Do not rewrite old change-log entries. Corrections should be recorded as a new entry.
+
+## Change Log
+
+### 2026-08-22
+
+- Added `GET /api/v1/hello` as the initial smoke-test endpoint.
+- Exposed Huma-generated documentation and contracts at `/docs`, `/openapi.json`, and `/openapi.yaml`.
+- Recorded the planned phase-one city, neighborhood, road-progress, GPX-import, and activity endpoints.
+- Established `/api/v1` compatibility, GeoJSON, measurement, authentication, pagination, revision, and change-log conventions.
+- Established that public request constraints must use Huma validation annotations so runtime validation and the generated OpenAPI contract remain aligned.

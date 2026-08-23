@@ -22,6 +22,14 @@ Before committing, run the configured checks and `git status --short`.
 
 Use the chosen language's standard formatter and linter; commit their configuration with the first source files. Prefer descriptive domain names such as `StreetSegment`, `WalkTrack`, and `ExplorationProgress`. Follow ecosystem conventions for filename and identifier casing. Keep GPS, map-matching, storage, and UI concerns separated.
 
+## Public API Contract and Validation
+
+Register every public application endpoint through Huma. Define path, query, header, form, and body inputs as dedicated Go transport structs; do not bind public requests directly to domain or persistence models.
+
+All public request fields must include the Huma annotations needed to express their contract in the generated OpenAPI specification and enforce it at runtime. Mark required query, header, form, and optional-pointer body inputs explicitly; path parameters are inherently required. Add every applicable constraint, including `minimum`, `maximum`, `minLength`, `maxLength`, `pattern`, `enum`, `format`, `minItems`, and `maxItems`. Add `doc` and `example` annotations where they make the generated contract clearer. Do not rely only on handler-level checks for constraints that Huma can represent in OpenAPI.
+
+Use custom validation only for cross-field or domain rules that cannot be expressed with Huma annotations. Document those rules in the operation and return Huma-compatible structured validation errors. Every new or changed public input requires tests for valid values, missing required values, boundary values, and representative invalid values. Tests must also verify that material constraints appear in the generated OpenAPI schema.
+
 ## Testing Guidelines
 
 Every behavioral change should include tests once a framework exists. Mirror `src/` under `tests/` and name tests after observable behavior. Cover noisy GPS, duplicate Garmin imports, interrupted walks, persistence recovery, and GPX round trips. Validate exported routes against GPX schemas and representative Garmin import behavior. Routing tests should use deterministic graphs. Bug fixes require regression tests.
