@@ -69,6 +69,31 @@ curl http://localhost:8080/metrics
 
 Run tests with `go test ./...`.
 
+### Build and run with Docker
+
+Build the image from the repository root:
+
+```sh
+docker build -t noroadleft:local .
+```
+
+Start the container and publish the service on localhost:
+
+```sh
+docker run --rm -p 8080:8080 noroadleft:local
+```
+
+The service is now available at `http://localhost:8080`. In another terminal, try:
+
+```sh
+curl http://localhost:8080/api/v1/hello
+curl http://localhost:8080/docs
+curl http://localhost:8080/openapi.json
+curl http://localhost:8080/metrics
+```
+
+To use a different host port, change the left side of the mapping, for example `-p 9000:8080`.
+
 ## Design Documents
 
 - [Application stack](designs/application-stack.md)

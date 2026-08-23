@@ -1,0 +1,6 @@
+.git
+.github
+bin
+*.log
+Dockerfile
+README.md
