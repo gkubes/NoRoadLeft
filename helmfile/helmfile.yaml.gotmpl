@@ -1,0 +1,56 @@
+helmDefaults:
+  atomic: true
+  wait: true
+  timeout: 600
+
+environments:
+  dev:
+    values:
+      - values/dev/environment.yaml
+
+---
+
+repositories:
+  - name: cnpg
+    url: https://cloudnative-pg.github.io/charts
+  - name: traefik
+    url: https://traefik.github.io/charts
+
+releases:
+  # Install the operator and its CRDs in a separate release. The application
+  # release below creates a Cluster custom resource and therefore must run only
+  # after this release is ready and Kubernetes discovery sees the CRDs.
+  - name: cloudnative-pg
+    namespace: cnpg-system
+    createNamespace: true
+    chart: cnpg/cloudnative-pg
+    version: 0.29.0
+
+  # Gateway API does not ship an official Helm chart. Apply the upstream,
+  # standard-channel CRDs before installing the Gateway resource below.
+  - name: traefik
+    namespace: gateway-system
+    createNamespace: true
+    chart: traefik/traefik
+    # 41.3.0 is the latest chart version at the time this environment was added.
+    version: 41.3.0
+    values:
+      - values/{{ .Environment.Name }}/traefik.yaml
+    hooks:
+      - events: [presync]
+        showlogs: true
+        command: kubectl
+        args:
+          - apply
+          - --server-side=true
+          - --filename=https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.5.1/standard-install.yaml
+
+  - name: noroadleft
+    namespace: noroadleft
+    createNamespace: true
+    chart: ../charts/noroadleft
+    needs:
+      - cnpg-system/cloudnative-pg
+      - gateway-system/traefik
+    values:
+      - values/{{ .Environment.Name }}/noroadleft.yaml

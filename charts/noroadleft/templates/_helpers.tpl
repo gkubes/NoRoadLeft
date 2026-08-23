@@ -25,7 +25,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{- define "noroadleft.serviceAccountName" -}}
 {{- if .Values.serviceAccount.create }}
-{{- default (include "noroadleft.fullname" .) .Values.serviceAccount.name }}
+{{- default (printf "%s-api" (include "noroadleft.fullname" .) | trunc 63 | trimSuffix "-") .Values.serviceAccount.name }}
 {{- else }}
 {{- required "serviceAccount.name is required when serviceAccount.create is false" .Values.serviceAccount.name }}
 {{- end }}

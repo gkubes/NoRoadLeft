@@ -99,6 +99,8 @@ To use a different host port, change the left side of the mapping, for example `
 
 The repository includes a Helm chart for the API and a single-instance CloudNativePG PostgreSQL cluster intended for a single-host K3s deployment. See the generated [chart values reference](charts/noroadleft/README.md).
 
+For a Helmfile-managed development deployment, including Gateway API CRDs and an HTTPS Gateway, see [helmfile/README.md](helmfile/README.md).
+
 ## Repository layout
 
 - `apps/api/`: Go API service and its Docker build context.

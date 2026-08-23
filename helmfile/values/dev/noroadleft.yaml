@@ -1,0 +1,30 @@
+global:
+  image:
+    registry: ghcr.io
+  imagePullSecrets:
+    - name: ghcr-pull
+
+
+image:
+  repository: gkubes/noroadleft
+  tag: latest
+
+database:
+  existingSecret: noroadleft-db-auth
+  storage:
+    storageClass: local-path
+    size: 20Gi
+
+# CNPG is installed as a separate Helmfile release so its CRDs are registered
+# before this chart creates its postgresql.cnpg.io/v1 Cluster resource.
+cnpg:
+  enabled: false
+
+gateway:
+  enabled: true
+  parentRefs:
+    - name: noroadleft-dev
+      namespace: gateway-system
+      sectionName: web
+  hostnames:
+    - localhost
