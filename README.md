@@ -47,6 +47,10 @@ GPX exports should contain an ordered route geometry plus the route points or co
 
 The project is in its initial planning stage. A mobile framework, storage model, mapping stack, and test tooling have not yet been selected. Setup and development commands will be documented here once the initial application scaffold is added.
 
+## Design Documents
+
+- [Hosting and private access options](designs/hosting-access-options.md)
+
 ## License
 
 NoRoadLeft is available under the [MIT License](LICENSE).
