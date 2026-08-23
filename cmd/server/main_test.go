@@ -1,18 +1,22 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/textproto"
+	"strings"
 	"testing"
 )
 
-func TestHelloAndOpenAPI(t *testing.T) {
+func TestSupportRoutes(t *testing.T) {
 	server := newServer()
 	for _, test := range []struct {
 		path       string
 		wantStatus int
 	}{
-		{path: "/api/v1/hello", wantStatus: http.StatusOK},
 		{path: "/openapi.json", wantStatus: http.StatusOK},
 		{path: "/metrics", wantStatus: http.StatusOK},
 	} {
@@ -27,5 +31,104 @@ func TestHelloAndOpenAPI(t *testing.T) {
 				t.Fatalf("Content-Type header is empty")
 			}
 		})
+	}
+}
+
+func v1Request(t *testing.T, server http.Handler, method, path string, body *bytes.Buffer, contentType string) *httptest.ResponseRecorder {
+	t.Helper()
+	var request *http.Request
+	if body == nil {
+		request = httptest.NewRequest(method, path, nil)
+	} else {
+		request = httptest.NewRequest(method, path, body)
+		request.Header.Set("Content-Type", contentType)
+	}
+	request.Header.Set("Authorization", "Bearer test-token")
+	recorder := httptest.NewRecorder()
+	server.ServeHTTP(recorder, request)
+	return recorder
+}
+
+func TestV1EndpointsRequireBearerAuthentication(t *testing.T) {
+	server := newServer()
+	recorder := httptest.NewRecorder()
+	server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/cities", nil))
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d; body: %s", recorder.Code, http.StatusUnauthorized, recorder.Body.String())
+	}
+}
+
+func TestV1ReadEndpointsAndValidation(t *testing.T) {
+	server := newServer()
+	for _, path := range []string{
+		"/api/v1/cities",
+		"/api/v1/cities/018f72ee-4d7a-7000-8000-000000000001",
+		"/api/v1/cities/018f72ee-4d7a-7000-8000-000000000001/neighborhoods",
+		"/api/v1/neighborhoods/018f72ee-4d7a-7000-8000-000000000053",
+		"/api/v1/neighborhoods/018f72ee-4d7a-7000-8000-000000000053/roads?limit=1",
+	} {
+		if recorder := v1Request(t, server, http.MethodGet, path, nil, ""); recorder.Code != http.StatusOK {
+			t.Fatalf("%s status = %d; body: %s", path, recorder.Code, recorder.Body.String())
+		}
+	}
+	if recorder := v1Request(t, server, http.MethodGet, "/api/v1/neighborhoods/018f72ee-4d7a-7000-8000-000000000053/roads?limit=5001", nil, ""); recorder.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("limit validation status = %d, want 422; body: %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestActivityImportIsMultipartAndIdempotent(t *testing.T) {
+	server := newServer()
+	upload := func() *httptest.ResponseRecorder {
+		body := &bytes.Buffer{}
+		writer := multipart.NewWriter(body)
+		header := textproto.MIMEHeader{}
+		header.Set("Content-Disposition", `form-data; name="file"; filename="walk.gpx"`)
+		header.Set("Content-Type", "application/gpx+xml")
+		file, err := writer.CreatePart(header)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write([]byte(`<?xml version="1.0"?><gpx version="1.1"></gpx>`)); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return v1Request(t, server, http.MethodPost, "/api/v1/activity-imports", body, writer.FormDataContentType())
+	}
+	first := upload()
+	if first.Code != http.StatusAccepted {
+		t.Fatalf("first upload status = %d; body: %s", first.Code, first.Body.String())
+	}
+	second := upload()
+	if second.Code != http.StatusOK {
+		t.Fatalf("duplicate upload status = %d; body: %s", second.Code, second.Body.String())
+	}
+	var result struct {
+		ID        string `json:"id"`
+		Duplicate bool   `json:"duplicate"`
+	}
+	if err := json.Unmarshal(second.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if !result.Duplicate || result.ID == "" {
+		t.Fatalf("duplicate result = %#v", result)
+	}
+	if recorder := v1Request(t, server, http.MethodGet, "/api/v1/activity-imports/"+result.ID, nil, ""); recorder.Code != http.StatusOK {
+		t.Fatalf("import status = %d; body: %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestOpenAPIV1Contract(t *testing.T) {
+	server := newServer()
+	recorder := httptest.NewRecorder()
+	server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/openapi.json", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatal(recorder.Code)
+	}
+	for _, required := range []string{"/api/v1/cities", "/api/v1/activity-imports", "bearerAuth", "maximum\":5000", "multipart/form-data"} {
+		if !strings.Contains(recorder.Body.String(), required) {
+			t.Fatalf("OpenAPI is missing %q", required)
+		}
 	}
 }

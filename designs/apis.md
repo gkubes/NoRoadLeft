@@ -26,21 +26,19 @@ Application endpoints use the `/api/v1` base path. `/docs`, `/openapi.*`, `/sche
 
 | Method | Path | Operation ID | Authentication | Purpose |
 | --- | --- | --- | --- | --- |
-| `GET` | `/api/v1/hello` | `get-hello` | None | Temporary service smoke test. |
+| `GET` | `/api/v1/cities` | `list-cities` | Bearer | List supported cities. |
+| `GET` | `/api/v1/cities/{cityId}` | `get-city` | Bearer | Return city metadata, bounds, and data revisions. |
+| `GET` | `/api/v1/cities/{cityId}/neighborhoods` | `list-city-neighborhoods` | Bearer | Return neighborhood GeoJSON and user progress. |
+| `GET` | `/api/v1/neighborhoods/{neighborhoodId}` | `get-neighborhood` | Bearer | Return one neighborhood boundary and progress summary. |
+| `GET` | `/api/v1/neighborhoods/{neighborhoodId}/roads` | `list-neighborhood-roads` | Bearer | Return viewport-filterable road GeoJSON with exploration state. |
+| `POST` | `/api/v1/activity-imports` | `create-activity-import` | Bearer | Upload a GPX file and enqueue map matching. |
+| `GET` | `/api/v1/activity-imports/{importId}` | `get-activity-import` | Bearer | Poll GPX validation and map-matching status. |
+| `GET` | `/api/v1/activities/{activityId}` | `get-activity` | Bearer | Return an imported activity and progress summary. |
+| `GET` | `/api/v1/activities/{activityId}/matched-roads` | `get-activity-matched-roads` | Bearer | Return accepted matched road geometry as GeoJSON. |
 
 ## Planned Phase-One Endpoints
 
-| Method | Path | Proposed operation ID | Authentication | Purpose |
-| --- | --- | --- | --- | --- |
-| `GET` | `/api/v1/cities` | `list-cities` | Required | List supported cities. |
-| `GET` | `/api/v1/cities/{cityId}` | `get-city` | Required | Return city metadata, bounds, and data revisions. |
-| `GET` | `/api/v1/cities/{cityId}/neighborhoods` | `list-city-neighborhoods` | Required | Return neighborhood GeoJSON and user progress. |
-| `GET` | `/api/v1/neighborhoods/{neighborhoodId}` | `get-neighborhood` | Required | Return one neighborhood boundary and progress summary. |
-| `GET` | `/api/v1/neighborhoods/{neighborhoodId}/roads` | `list-neighborhood-roads` | Required | Return viewport-filterable road GeoJSON with exploration state. |
-| `POST` | `/api/v1/activity-imports` | `create-activity-import` | Required | Upload a GPX file and enqueue map matching. |
-| `GET` | `/api/v1/activity-imports/{importId}` | `get-activity-import` | Required | Poll GPX validation and map-matching status. |
-| `GET` | `/api/v1/activities/{activityId}` | `get-activity` | Required | Return an imported activity and progress summary. |
-| `GET` | `/api/v1/activities/{activityId}/matched-roads` | `get-activity-matched-roads` | Required | Return accepted matched road geometry as GeoJSON. |
+All currently defined phase-one endpoints are implemented. Future additions will be listed here before implementation.
 
 ## Public Contract Conventions
 
@@ -78,3 +76,5 @@ Do not rewrite old change-log entries. Corrections should be recorded as a new e
 - Recorded the planned phase-one city, neighborhood, road-progress, GPX-import, and activity endpoints.
 - Established `/api/v1` compatibility, GeoJSON, measurement, authentication, pagination, revision, and change-log conventions.
 - Established that public request constraints must use Huma validation annotations so runtime validation and the generated OpenAPI contract remain aligned.
+- Implemented the v1 city, neighborhood, road, activity-import, and activity transport contracts with bearer authentication and Huma validation. The current service uses deterministic in-memory data while the PostGIS ingestion and map-matching layers are built.
+- Removed the temporary `GET /api/v1/hello` smoke-test endpoint; service health is available through the standard support routes and deployment checks.

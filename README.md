@@ -62,7 +62,7 @@ go build -o bin/noroadleft-server ./cmd/server
 For development, `go run ./cmd/server` builds and starts it in one step. The server listens on `http://localhost:8080` (override with `HTTP_ADDR`). Try:
 
 ```sh
-curl http://localhost:8080/api/v1/hello
+curl -H 'Authorization: Bearer local-token' http://localhost:8080/api/v1/cities
 curl http://localhost:8080/openapi.json
 curl http://localhost:8080/metrics
 ```
@@ -86,7 +86,7 @@ docker run --rm -p 8080:8080 noroadleft:local
 The service is now available at `http://localhost:8080`. In another terminal, try:
 
 ```sh
-curl http://localhost:8080/api/v1/hello
+curl -H 'Authorization: Bearer local-token' http://localhost:8080/api/v1/cities
 curl http://localhost:8080/docs
 curl http://localhost:8080/openapi.json
 curl http://localhost:8080/metrics
