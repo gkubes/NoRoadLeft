@@ -26,7 +26,7 @@ func newServer() *echo.Echo {
 
 	// Huma's Echo adapter currently targets Echo v4. Use its router-neutral
 	// net/http adapter and mount the mux behind Echo v5 so the service can
-	// follow the application's Echo v5 stack choice.
+	// follow the application's Echo v5 stack choice
 	apiMux := http.NewServeMux()
 	api := humago.New(apiMux, huma.DefaultConfig("NoRoadLeft API", "0.1.0"))
 	registerV1(api)
