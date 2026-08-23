@@ -54,12 +54,13 @@ The backend is a Go service built with Echo v5 and Huma. It exposes a dummy API,
 Prerequisite: Go 1.23 or newer.
 
 ```sh
+cd apps/api
 go mod download
 go build -o bin/noroadleft-server ./cmd/server
 ./bin/noroadleft-server
 ```
 
-For development, `go run ./cmd/server` builds and starts it in one step. The server listens on `http://localhost:8080` (override with `HTTP_ADDR`). Try:
+For development, run `go run ./cmd/server` from `apps/api`; it builds and starts the server in one step. The server listens on `http://localhost:8080` (override with `HTTP_ADDR`). Try:
 
 ```sh
 curl -H 'Authorization: Bearer local-token' http://localhost:8080/api/v1/cities
@@ -67,14 +68,14 @@ curl http://localhost:8080/openapi.json
 curl http://localhost:8080/metrics
 ```
 
-Run tests with `go test ./...`.
+Run tests from `apps/api` with `go test ./...`.
 
 ### Build and run with Docker
 
-Build the image from the repository root:
+Build the API image from the repository root:
 
 ```sh
-docker build -t noroadleft:local .
+docker build -t noroadleft:local apps/api
 ```
 
 Start the container and publish the service on localhost:
@@ -97,6 +98,13 @@ To use a different host port, change the left side of the mapping, for example `
 ### Deploy with Helm
 
 The repository includes a Helm chart for the API and a single-instance CloudNativePG PostgreSQL cluster intended for a single-host K3s deployment. See the generated [chart values reference](charts/noroadleft/README.md).
+
+## Repository layout
+
+- `apps/api/`: Go API service and its Docker build context.
+- `apps/mobile/`: reserved for the React Native mobile client.
+- `apps/web/`: reserved for an optional browser UI.
+- `charts/`: Kubernetes Helm charts.
 
 The chart README is generated from `charts/noroadleft/values.yaml` with [helm-docs](https://github.com/norwoodj/helm-docs); its JSON Schema is generated with the [helm-values-schema-json](https://github.com/losisin/helm-values-schema-json) plugin from the same file. Install the repository hook once with `git config core.hooksPath .githooks`; it blocks commits with stale chart metadata. With both tools installed locally, regenerate both files with:
 
