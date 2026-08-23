@@ -45,7 +45,29 @@ GPX exports should contain an ordered route geometry plus the route points or co
 
 ## Development Status
 
-The project is in its initial planning stage. A mobile framework, storage model, mapping stack, and test tooling have not yet been selected. Setup and development commands will be documented here once the initial application scaffold is added.
+The project is in its initial planning stage. A mobile framework, storage model, mapping stack, and test tooling have not yet been selected.
+
+## Backend service
+
+The backend is a Go service built with Echo v5 and Huma. It exposes a dummy API, generated OpenAPI 3.1 JSON, and Prometheus metrics.
+
+Prerequisite: Go 1.23 or newer.
+
+```sh
+go mod download
+go build -o bin/noroadleft-server ./cmd/server
+./bin/noroadleft-server
+```
+
+For development, `go run ./cmd/server` builds and starts it in one step. The server listens on `http://localhost:8080` (override with `HTTP_ADDR`). Try:
+
+```sh
+curl http://localhost:8080/api/v1/hello
+curl http://localhost:8080/openapi.json
+curl http://localhost:8080/metrics
+```
+
+Run tests with `go test ./...`.
 
 ## Design Documents
 
