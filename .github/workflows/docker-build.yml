@@ -5,7 +5,7 @@ on:
     paths:
       - apps/api/**
   push:
-    branches: [main]
+    branches: [mainline]
     tags: ["v*"]
     paths:
       - apps/api/**

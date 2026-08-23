@@ -3,7 +3,7 @@ name: Chart metadata
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [mainline]
 
 permissions:
   contents: read
