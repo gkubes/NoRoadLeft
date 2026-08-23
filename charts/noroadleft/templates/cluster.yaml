@@ -1,0 +1,26 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ include "noroadleft.fullname" . }}
+  labels:
+    {{- include "noroadleft.labels" . | nindent 4 }}
+spec:
+  instances: {{ .Values.database.instances }}
+  enableSuperuserAccess: false
+  storage:
+    size: {{ .Values.database.storage.size | quote }}
+    {{- with .Values.database.storage.storageClass }}
+    storageClass: {{ . | quote }}
+    {{- end }}
+  resources:
+    {{- toYaml .Values.database.resources | nindent 4 }}
+  bootstrap:
+    initdb:
+      database: {{ .Values.database.name | quote }}
+      owner: {{ .Values.database.owner | quote }}
+      secret:
+        name: {{ required "database.existingSecret is required" .Values.database.existingSecret }}
+  {{- if .Values.database.monitoring.enabled }}
+  monitoring:
+    enablePodMonitor: true
+  {{- end }}

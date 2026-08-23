@@ -1,0 +1,111 @@
+# Values shared by NoRoadLeft workloads. CNPG has independent image settings.
+global:
+  image:
+    # -- Container registry for the NoRoadLeft API image.
+    registry: ghcr.io
+  # -- Image pull Secrets used by the NoRoadLeft API Pod.
+  imagePullSecrets: []
+
+# Image settings. Publish this image to GHCR before installing the chart.
+image:
+  # -- OCI repository path, without the registry. Replace the placeholder with your GHCR namespace.
+  repository: replace-me/noroadleft
+  # -- Kubernetes image pull policy.
+  pullPolicy: IfNotPresent
+  # -- Immutable image tag, or a digest beginning with `@sha256:`. Never use `latest`.
+  tag: ""
+
+# -- Additional image pull Secrets for the NoRoadLeft API Pod.
+imagePullSecrets: []
+
+serviceAccount:
+  # -- Create a dedicated service account for the API Pod.
+  create: true
+  # -- Annotations for the API service account.
+  annotations: {}
+  # -- Existing service account name. Required when `serviceAccount.create` is false.
+  name: ""
+
+# -- Annotations added to the API Pod.
+podAnnotations: {}
+# -- Labels added to the API Pod.
+podLabels: {}
+
+service:
+  # -- Kubernetes Service type for the API.
+  type: ClusterIP
+  # -- Service port exposed by the API.
+  port: 8080
+
+# The Gateway is intentionally managed outside this chart. Its listener must
+# allow routes from this namespace (or a matching ReferenceGrant policy).
+gateway:
+  # -- Create an HTTPRoute attached to an externally managed Gateway.
+  enabled: false
+  # -- Annotations added to the HTTPRoute.
+  annotations: {}
+  # -- Gateway parent references. Each item needs `name`; `namespace` and `sectionName` are optional.
+  parentRefs: []
+  # -- Hostnames accepted by the HTTPRoute. Required when enabled.
+  hostnames: []
+  # -- Path prefix matched by the HTTPRoute.
+  path: /
+
+resources:
+  requests:
+    # -- CPU requested by the API container.
+    cpu: 100m
+    # -- Memory requested by the API container.
+    memory: 128Mi
+  limits:
+    # -- CPU limit for the API container.
+    cpu: 500m
+    # -- Memory limit for the API container.
+    memory: 256Mi
+
+# -- Node selector for the API Pod.
+nodeSelector: {}
+# -- Tolerations for the API Pod.
+tolerations: []
+# -- Affinity rules for the API Pod.
+affinity: {}
+
+# A one-node K3s installation cannot provide database high availability.
+# Use a StorageClass backed by persistent local SSD storage and back it up off-host.
+database:
+  # -- Database created during CNPG bootstrap.
+  name: noroadleft
+  # -- Database role created during CNPG bootstrap. It must match the username in `existingSecret`.
+  owner: noroadleft
+  # -- Number of PostgreSQL instances. This chart supports one instance on a single host.
+  instances: 1
+  storage:
+    # -- Persistent volume size for PostgreSQL data.
+    size: 10Gi
+    # -- StorageClass for PostgreSQL data. Empty uses the cluster default.
+    storageClass: ""
+  resources:
+    requests:
+      # -- CPU requested by the PostgreSQL instance.
+      cpu: 250m
+      # -- Memory requested by the PostgreSQL instance.
+      memory: 512Mi
+    limits:
+      # -- Memory limit for the PostgreSQL instance.
+      memory: 1Gi
+  # Secret must exist before install, with string keys `username` and `password`.
+  # It is intentionally not created by this chart so passwords are not committed
+  # to values files or Helm release metadata.
+  # -- Existing Secret containing `username` and `password` for CNPG bootstrap and the API.
+  existingSecret: ""
+  monitoring:
+    # -- Create a CNPG PodMonitor. Requires the Prometheus Operator CRDs.
+    enabled: false
+
+# Installs the CloudNativePG operator. Set false only when a compatible operator
+# is already managed separately in the cluster.
+cnpg:
+  # -- Install the CloudNativePG operator dependency with this release.
+  enabled: true
+  # -- Image pull Secrets for CloudNativePG. Set this separately because CNPG does not inherit `global.imagePullSecrets`.
+  imagePullSecrets: []

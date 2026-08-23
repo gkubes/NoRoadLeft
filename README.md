@@ -94,6 +94,16 @@ curl http://localhost:8080/metrics
 
 To use a different host port, change the left side of the mapping, for example `-p 9000:8080`.
 
+### Deploy with Helm
+
+The repository includes a Helm chart for the API and a single-instance CloudNativePG PostgreSQL cluster intended for a single-host K3s deployment. See the generated [chart values reference](charts/noroadleft/README.md).
+
+The chart README is generated from `charts/noroadleft/values.yaml` with [helm-docs](https://github.com/norwoodj/helm-docs); its JSON Schema is generated with the [helm-values-schema-json](https://github.com/losisin/helm-values-schema-json) plugin from the same file. Install the repository hook once with `git config core.hooksPath .githooks`; it blocks commits with stale chart metadata. With both tools installed locally, regenerate both files with:
+
+```sh
+./scripts/generate_helm_chart_metadata.sh
+```
+
 ## Design Documents
 
 - [Application stack](designs/application-stack.md)

@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+set -eu
+
+./scripts/generate_helm_chart_metadata.sh
+git diff --exit-code -- charts/noroadleft/README.md charts/noroadleft/values.schema.json
+if test -n "$(git ls-files --others --exclude-standard -- charts/noroadleft/README.md charts/noroadleft/values.schema.json)"; then
+  echo "generated chart metadata must be added to git" >&2
+  exit 1
+fi

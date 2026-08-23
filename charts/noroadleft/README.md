@@ -1,0 +1,67 @@
+# noroadleft
+
+![Version: 0.1.0](https://img.shields.io/badge/Version-0.1.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.1.0](https://img.shields.io/badge/AppVersion-0.1.0-informational?style=flat-square)
+
+Deploy the NoRoadLeft API and its single-instance CloudNativePG database.
+
+**Homepage:** <https://github.com/kubis/no-road-left>
+
+## Maintainers
+
+| Name | Email | Url |
+| ---- | ------ | --- |
+| kubis |  |  |
+
+## Source Code
+
+* <https://github.com/kubis/no-road-left>
+
+## Requirements
+
+Kubernetes: `>=1.29.0-0`
+
+| Repository | Name | Version |
+|------------|------|---------|
+| https://cloudnative-pg.github.io/charts | cloudnative-pg | 0.29.0 |
+
+## Values
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| affinity | object | `{}` | Affinity rules for the API Pod. |
+| cnpg.enabled | bool | `true` | Install the CloudNativePG operator dependency with this release. |
+| cnpg.imagePullSecrets | list | `[]` | Image pull Secrets for CloudNativePG. Set this separately because CNPG does not inherit `global.imagePullSecrets`. |
+| database.existingSecret | string | `""` | Existing Secret containing `username` and `password` for CNPG bootstrap and the API. |
+| database.instances | int | `1` | Number of PostgreSQL instances. This chart supports one instance on a single host. |
+| database.monitoring.enabled | bool | `false` | Create a CNPG PodMonitor. Requires the Prometheus Operator CRDs. |
+| database.name | string | `"noroadleft"` | Database created during CNPG bootstrap. |
+| database.owner | string | `"noroadleft"` | Database role created during CNPG bootstrap. It must match the username in `existingSecret`. |
+| database.resources.limits.memory | string | `"1Gi"` | Memory limit for the PostgreSQL instance. |
+| database.resources.requests.cpu | string | `"250m"` | CPU requested by the PostgreSQL instance. |
+| database.resources.requests.memory | string | `"512Mi"` | Memory requested by the PostgreSQL instance. |
+| database.storage.size | string | `"10Gi"` | Persistent volume size for PostgreSQL data. |
+| database.storage.storageClass | string | `""` | StorageClass for PostgreSQL data. Empty uses the cluster default. |
+| gateway.annotations | object | `{}` | Annotations added to the HTTPRoute. |
+| gateway.enabled | bool | `false` | Create an HTTPRoute attached to an externally managed Gateway. |
+| gateway.hostnames | list | `[]` | Hostnames accepted by the HTTPRoute. Required when enabled. |
+| gateway.parentRefs | list | `[]` | Gateway parent references. Each item needs `name`; `namespace` and `sectionName` are optional. |
+| gateway.path | string | `"/"` | Path prefix matched by the HTTPRoute. |
+| global.image.registry | string | `"ghcr.io"` | Container registry for the NoRoadLeft API image. |
+| global.imagePullSecrets | list | `[]` | Image pull Secrets used by the NoRoadLeft API Pod. |
+| image.pullPolicy | string | `"IfNotPresent"` | Kubernetes image pull policy. |
+| image.repository | string | `"replace-me/noroadleft"` | OCI repository path, without the registry. Replace the placeholder with your GHCR namespace. |
+| image.tag | string | `""` | Immutable image tag, or a digest beginning with `@sha256:`. Never use `latest`. |
+| imagePullSecrets | list | `[]` | Additional image pull Secrets for the NoRoadLeft API Pod. |
+| nodeSelector | object | `{}` | Node selector for the API Pod. |
+| podAnnotations | object | `{}` | Annotations added to the API Pod. |
+| podLabels | object | `{}` | Labels added to the API Pod. |
+| resources.limits.cpu | string | `"500m"` | CPU limit for the API container. |
+| resources.limits.memory | string | `"256Mi"` | Memory limit for the API container. |
+| resources.requests.cpu | string | `"100m"` | CPU requested by the API container. |
+| resources.requests.memory | string | `"128Mi"` | Memory requested by the API container. |
+| service.port | int | `8080` | Service port exposed by the API. |
+| service.type | string | `"ClusterIP"` | Kubernetes Service type for the API. |
+| serviceAccount.annotations | object | `{}` | Annotations for the API service account. |
+| serviceAccount.create | bool | `true` | Create a dedicated service account for the API Pod. |
+| serviceAccount.name | string | `""` | Existing service account name. Required when `serviceAccount.create` is false. |
+| tolerations | list | `[]` | Tolerations for the API Pod. |

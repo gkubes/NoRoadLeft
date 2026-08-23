@@ -1,0 +1,17 @@
+apiVersion: v2
+name: noroadleft
+description: Deploy the NoRoadLeft API and its single-instance CloudNativePG database.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.29.0-0"
+home: https://github.com/kubis/no-road-left
+sources:
+  - https://github.com/kubis/no-road-left
+maintainers:
+  - name: kubis
+dependencies:
+  - name: cloudnative-pg
+    version: 0.29.0
+    repository: https://cloudnative-pg.github.io/charts
+    condition: cnpg.enabled

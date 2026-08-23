@@ -1,0 +1,30 @@
+name: Chart metadata
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  generated-files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+      - name: Install helm-values-schema-json
+        run: helm plugin install https://github.com/losisin/helm-values-schema-json.git --version v2.5.0
+      - name: Install helm-docs
+        run: |
+          curl --fail --location --silent --show-error \
+            https://github.com/norwoodj/helm-docs/releases/download/v1.14.2/helm-docs_1.14.2_Linux_x86_64.tar.gz \
+            | tar -xz -C /usr/local/bin helm-docs
+      - name: Verify generated chart metadata
+        run: |
+          ./scripts/generate_helm_chart_metadata.sh
+          git diff --exit-code -- charts/noroadleft/README.md charts/noroadleft/values.schema.json
+          test -z "$(git ls-files --others --exclude-standard -- charts/noroadleft/README.md charts/noroadleft/values.schema.json)"

@@ -1,0 +1,234 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "affinity": {
+      "description": "Affinity rules for the API Pod.",
+      "type": "object"
+    },
+    "cnpg": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "description": "Install the CloudNativePG operator dependency with this release.",
+          "type": "boolean"
+        },
+        "imagePullSecrets": {
+          "description": "Image pull Secrets for CloudNativePG. Set this separately because CNPG does not inherit `global.imagePullSecrets`.",
+          "type": "array"
+        }
+      }
+    },
+    "database": {
+      "type": "object",
+      "properties": {
+        "existingSecret": {
+          "description": "Existing Secret containing `username` and `password` for CNPG bootstrap and the API.",
+          "type": "string"
+        },
+        "instances": {
+          "description": "Number of PostgreSQL instances. This chart supports one instance on a single host.",
+          "type": "integer"
+        },
+        "monitoring": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "description": "Create a CNPG PodMonitor. Requires the Prometheus Operator CRDs.",
+              "type": "boolean"
+            }
+          }
+        },
+        "name": {
+          "description": "Database created during CNPG bootstrap.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "Database role created during CNPG bootstrap. It must match the username in `existingSecret`.",
+          "type": "string"
+        },
+        "resources": {
+          "type": "object",
+          "properties": {
+            "limits": {
+              "type": "object",
+              "properties": {
+                "memory": {
+                  "description": "Memory limit for the PostgreSQL instance.",
+                  "type": "string"
+                }
+              }
+            },
+            "requests": {
+              "type": "object",
+              "properties": {
+                "cpu": {
+                  "description": "CPU requested by the PostgreSQL instance.",
+                  "type": "string"
+                },
+                "memory": {
+                  "description": "Memory requested by the PostgreSQL instance.",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "size": {
+              "description": "Persistent volume size for PostgreSQL data.",
+              "type": "string"
+            },
+            "storageClass": {
+              "description": "StorageClass for PostgreSQL data. Empty uses the cluster default.",
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "gateway": {
+      "type": "object",
+      "properties": {
+        "annotations": {
+          "description": "Annotations added to the HTTPRoute.",
+          "type": "object"
+        },
+        "enabled": {
+          "description": "Create an HTTPRoute attached to an externally managed Gateway.",
+          "type": "boolean"
+        },
+        "hostnames": {
+          "description": "Hostnames accepted by the HTTPRoute. Required when enabled.",
+          "type": "array"
+        },
+        "parentRefs": {
+          "description": "Gateway parent references. Each item needs `name`; `namespace` and `sectionName` are optional.",
+          "type": "array"
+        },
+        "path": {
+          "description": "Path prefix matched by the HTTPRoute.",
+          "type": "string"
+        }
+      }
+    },
+    "global": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "type": "object",
+          "properties": {
+            "registry": {
+              "description": "Container registry for the NoRoadLeft API image.",
+              "type": "string"
+            }
+          }
+        },
+        "imagePullSecrets": {
+          "description": "Image pull Secrets used by the NoRoadLeft API Pod.",
+          "type": "array"
+        }
+      }
+    },
+    "image": {
+      "type": "object",
+      "properties": {
+        "pullPolicy": {
+          "description": "Kubernetes image pull policy.",
+          "type": "string"
+        },
+        "repository": {
+          "description": "OCI repository path, without the registry. Replace the placeholder with your GHCR namespace.",
+          "type": "string"
+        },
+        "tag": {
+          "description": "Immutable image tag, or a digest beginning with `@sha256:`. Never use `latest`.",
+          "type": "string"
+        }
+      }
+    },
+    "imagePullSecrets": {
+      "description": "Additional image pull Secrets for the NoRoadLeft API Pod.",
+      "type": "array"
+    },
+    "nodeSelector": {
+      "description": "Node selector for the API Pod.",
+      "type": "object"
+    },
+    "podAnnotations": {
+      "description": "Annotations added to the API Pod.",
+      "type": "object"
+    },
+    "podLabels": {
+      "description": "Labels added to the API Pod.",
+      "type": "object"
+    },
+    "resources": {
+      "type": "object",
+      "properties": {
+        "limits": {
+          "type": "object",
+          "properties": {
+            "cpu": {
+              "description": "CPU limit for the API container.",
+              "type": "string"
+            },
+            "memory": {
+              "description": "Memory limit for the API container.",
+              "type": "string"
+            }
+          }
+        },
+        "requests": {
+          "type": "object",
+          "properties": {
+            "cpu": {
+              "description": "CPU requested by the API container.",
+              "type": "string"
+            },
+            "memory": {
+              "description": "Memory requested by the API container.",
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "description": "Service port exposed by the API.",
+          "type": "integer"
+        },
+        "type": {
+          "description": "Kubernetes Service type for the API.",
+          "type": "string"
+        }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "properties": {
+        "annotations": {
+          "description": "Annotations for the API service account.",
+          "type": "object"
+        },
+        "create": {
+          "description": "Create a dedicated service account for the API Pod.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Existing service account name. Required when `serviceAccount.create` is false.",
+          "type": "string"
+        }
+      }
+    },
+    "tolerations": {
+      "description": "Tolerations for the API Pod.",
+      "type": "array"
+    }
+  }
+}
