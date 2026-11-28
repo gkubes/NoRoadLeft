@@ -1,0 +1,4 @@
+bin/
+**/*.gpx
+**/exploration.json
+**/.exploration-*

@@ -28,7 +28,7 @@ func TestGoogleBearerProtectsV1(t *testing.T) {
 	const clientID = "test.apps.googleusercontent.com"
 	const owner = "123456789"
 	keys := &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{&key.PublicKey}}
-	mux, _ := newAPI(googleBearer(clientID, owner, keys))
+	mux, _ := newAPI(&apiState{}, googleBearer(clientID, owner, keys))
 
 	for _, tc := range []struct {
 		name   string
@@ -58,7 +58,7 @@ func TestGoogleBearerProtectsV1(t *testing.T) {
 			if tc.name == "valid" {
 				assertBearerStatus(t, mux, http.StatusUnauthorized, "Bearer "+token, "Bearer "+token)
 				untrustedKeys := &oidc.StaticKeySet{}
-				untrustedMux, _ := newAPI(googleBearer(clientID, owner, untrustedKeys))
+				untrustedMux, _ := newAPI(&apiState{}, googleBearer(clientID, owner, untrustedKeys))
 				assertBearerStatus(t, untrustedMux, http.StatusUnauthorized, "Bearer "+token)
 			}
 		})
@@ -100,7 +100,7 @@ func TestConfigureBearer(t *testing.T) {
 }
 
 func TestV1BearerSecuritySchema(t *testing.T) {
-	_, api := newAPI(nil)
+	_, api := newAPI(nil, nil)
 	spec := api.OpenAPI()
 	scheme := spec.Components.SecuritySchemes["bearerAuth"]
 	if scheme == nil || scheme.Type != "http" || scheme.Scheme != "bearer" {

@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -14,39 +16,68 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-func newServer(verify bearerVerifier) *echo.Echo {
+func newServer(state *apiState, verify bearerVerifier) *echo.Echo {
 	e := echo.New()
 
 	e.Use(middleware.RequestID())
 	e.Use(middleware.RequestLogger())
 	e.Use(middleware.Recover())
+	e.Use(middleware.GzipWithConfig(middleware.GzipConfig{MinLength: 1024}))
 	registry := prometheus.NewRegistry()
 	e.Use(echoprometheus.NewMiddlewareWithConfig(echoprometheus.MiddlewareConfig{Subsystem: "noroadleft", Registerer: registry}))
 	e.GET("/metrics", echoprometheus.NewHandlerWithConfig(echoprometheus.HandlerConfig{Gatherer: registry}))
 
-	apiMux, _ := newAPI(verify)
+	apiMux, _ := newAPI(state, verify)
 	e.Any("/*", echo.WrapHandler(apiMux))
 
 	return e
 }
 
 // Mount Huma's net/http adapter behind Echo v5.
-func newAPI(verify bearerVerifier) (*http.ServeMux, huma.API) {
+func newAPI(state *apiState, verify bearerVerifier) (*http.ServeMux, huma.API) {
 	mux := http.NewServeMux()
 	api := humago.New(mux, huma.DefaultConfig("NoRoadLeft API", "0.1.0"))
-	registerV1(api, verify)
+	registerV1(api, state, verify)
 	return mux, api
 }
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	verify, err := configureBearer(os.Getenv("GOOGLE_OAUTH_CLIENT_ID"), os.Getenv("GOOGLE_ALLOWED_SUBJECT"), os.Getenv("API_TOKEN"))
+	if len(os.Args) == 2 && os.Args[1] == "--export-openapi" {
+		_, api := newAPI(nil, nil)
+		spec, err := api.OpenAPI().YAML()
+		if err == nil {
+			_, err = os.Stdout.Write(spec)
+		}
+		if err != nil {
+			logger.Error("cannot export OpenAPI", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
+	state, err := loadExploration(os.Getenv("EXPLORATION_FILE"))
+	if err != nil {
+		logger.Error("cannot load exploration state", "error", err)
+		os.Exit(1)
+	}
+	googleClientID := strings.TrimSpace(os.Getenv("GOOGLE_OAUTH_CLIENT_ID"))
+	verify, err := configureBearer(googleClientID, os.Getenv("GOOGLE_ALLOWED_SUBJECT"), os.Getenv("API_TOKEN"))
 	if err != nil {
 		logger.Error("cannot configure authentication", "error", err)
 		os.Exit(1)
 	}
-	server := newServer(verify)
-	address := ":8080"
+	if key := strings.TrimSpace(os.Getenv("GARMIN_PERSONAL_API_KEY")); key != "" {
+		if state.path == "" {
+			logger.Error("Garmin sync requires EXPLORATION_FILE for persistent imports")
+			os.Exit(1)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go newGarminSync(key).run(ctx, state, logger)
+	}
+	server := newServer(state, verify)
+	registerBrowser(server, googleClientID)
+	address := "127.0.0.1:8080"
 	if configured := os.Getenv("HTTP_ADDR"); configured != "" {
 		address = configured
 	}

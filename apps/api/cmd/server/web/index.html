@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="google-client-id" content="{{.}}">
+  <meta name="description" content="Track how much of your Seattle neighborhood you have explored.">
+  <title>NoRoadLeft · Seattle street map</title>
+  <link rel="stylesheet" href="/web/vendor/leaflet.css">
+  <link rel="stylesheet" href="/web/styles.css">
+  <script src="/web/vendor/leaflet.js" defer></script>
+  <script src="/web/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true">↗</span>NoRoadLeft</div>
+    <button id="disconnect" class="button quiet" hidden>Disconnect</button>
+  </header>
+  <main>
+    <aside class="sidebar" aria-label="Neighborhood progress">
+      <h1>Map View</h1>
+      <label class="field" for="area">Seattle neighborhood</label>
+      <select id="area" disabled><option>Choose a neighborhood</option></select>
+      <section class="progress" aria-label="Completion">
+        <p id="area-name">Neighborhood progress</p>
+        <strong id="percent">—</strong>
+        <span id="percent-label" hidden>complete</span>
+        <progress id="bar" max="100" value="0" aria-label="Neighborhood completion"></progress>
+        <p class="distance" id="distance">Connect to see your walking progress.</p>
+      </section>
+      <button id="locate" class="button secondary" disabled>◎ &nbsp; My location</button>
+      <button id="upload" class="button primary" disabled>Import a GPX walk</button>
+      <input id="gpx" type="file" accept=".gpx,application/gpx+xml" hidden>
+      <p id="notice" class="notice" role="status"></p>
+    </aside>
+    <section class="map-panel" aria-label="Seattle street map">
+      <div id="map" tabindex="0" aria-label="Interactive map"></div>
+      <div id="access" class="access">
+        <div class="access-card">
+          <h2>Open your map</h2>
+          <p>Connect to see your Seattle neighborhoods and explored streets.</p>
+          <form id="connect">
+            <label for="token">API token</label>
+            <input id="token" type="password" autocomplete="current-password" required>
+            <button class="button primary" type="submit">Connect</button>
+          </form>
+          <div id="google-sign-in" hidden></div>
+          <p id="access-notice" class="notice" role="status"></p>
+        </div>
+      </div>
+      <ul class="legend" aria-label="Street status">
+        <li><i class="completed"></i>Completed</li>
+        <li><i class="partial"></i>Partial</li>
+        <li><i class="unvisited"></i>Unvisited</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

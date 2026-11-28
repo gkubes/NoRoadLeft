@@ -79,6 +79,12 @@ Do not rewrite old change-log entries. Corrections should be recorded as a new e
 - Implemented the v1 city, neighborhood, road, activity-import, and activity transport contracts with bearer authentication and Huma validation. The current service uses deterministic in-memory data while the PostGIS ingestion and map-matching layers are built.
 - Removed the temporary `GET /api/v1/hello` smoke-test endpoint; service health is available through the standard support routes and deployment checks.
 
+### Seattle Map View
+
+- Replaced the geographic stubs with the versioned Seattle snapshot and exposed length-weighted progress and paginated street overlays.
+- Connected asynchronous GPX imports to the v1 matcher and added atomic local-file persistence for completed imports. The normalized track hash drives duplicate detection.
+- Added deterministic Huma OpenAPI export and contract drift checks.
+
 ### Google authentication
 
 - Added optional Google OpenID Connect bearer authentication for the configured Google account on all v1 operations. The default API-token mode supports existing private installs.

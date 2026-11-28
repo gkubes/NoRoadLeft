@@ -1,0 +1,63 @@
+:root {
+  color-scheme: light;
+  font-family: "Aptos", "Segoe UI", system-ui, sans-serif;
+  color: #172f26;
+  background: #f7f8f3;
+  --green: #244a39;
+  --line: #d8e1d7;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+button, input, select { font: inherit; }
+button, select { cursor: pointer; }
+button:disabled, select:disabled { cursor: default; opacity: .55; }
+:focus-visible { outline: 3px solid #48805d; outline-offset: 3px; }
+.top {
+  min-height: 4.5rem; padding: .8rem clamp(1rem, 4vw, 3rem);
+  display: flex; justify-content: space-between; align-items: center;
+  border-bottom: 1px solid var(--line); background: #fff;
+}
+.brand { display: flex; align-items: center; gap: .7rem; font-size: 1.3rem; font-weight: 800; letter-spacing: -.045em; }
+.mark { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: .65rem; background: #dff0ca; }
+main { display: grid; grid-template-columns: minmax(18rem, 22rem) 1fr; min-height: calc(100dvh - 4.5rem); }
+.sidebar { padding: clamp(1rem, 3vw, 2.25rem); border-right: 1px solid var(--line); }
+h1 { margin: 0 0 1.3rem; font-size: clamp(1.65rem, 3vw, 2.25rem); letter-spacing: -.06em; }
+.field, form label { display: block; margin-bottom: .45rem; font-weight: 650; }
+select, input { width: 100%; color: inherit; min-height: 2.8rem; padding: .55rem .72rem; border: 1px solid #bfcfc4; border-radius: .65rem; background: #fff; }
+select { appearance: none; padding-right: 2rem; background: #fff linear-gradient(45deg, transparent 50%, #345444 50%) calc(100% - 16px) 50% / 6px 6px no-repeat; }
+.progress { background: #203d30; color: #f7fff3; border-radius: 1rem; padding: 1.2rem; margin: 1.15rem 0; }
+.progress p { margin: .1rem 0; font-weight: 650; }
+#percent { display: inline-block; font-size: clamp(2.6rem, 4vw, 3.6rem); letter-spacing: -.065em; color: #e5f7bf; line-height: 1.4; font-variant-numeric: tabular-nums; }
+#percent-label { color: #dfeddf; padding-left: .25rem; }
+progress { display: block; width: 100%; height: .46rem; appearance: none; border: 0; border-radius: 1rem; overflow: hidden; background: #51705c; }
+progress::-webkit-progress-bar { background: #51705c; }
+progress::-webkit-progress-value { background: #d5f0a3; }
+progress::-moz-progress-bar { background: #d5f0a3; }
+.progress .distance { margin-top: .8rem; font-size: .9rem; font-weight: 400; color: #e0ebde; }
+.button { border-radius: .65rem; min-height: 2.75rem; padding: .5rem .8rem; font-weight: 700; }
+.primary { background: var(--green); color: #fff; border: 1px solid var(--green); }
+.primary:hover:not(:disabled) { background: #173a2a; }
+.secondary, .quiet { color: var(--green); background: #fff; border: 1px solid #bfcfc4; }
+.sidebar .button { width: 100%; margin-bottom: .65rem; }
+.notice { color: #415b4f; line-height: 1.45; overflow-wrap: anywhere; }
+.map-panel { position: relative; min-width: 0; min-height: 34rem; isolation: isolate; }
+#map { position: absolute; inset: 0; background: #d7e6e8; }
+.access { position: absolute; z-index: 600; inset: 0; display: grid; place-items: center; padding: 1.2rem; background: #dbe9e9aa; }
+.access-card { width: min(100%, 25rem); padding: 1.5rem; background: #fff; border-radius: 1.1rem; box-shadow: 0 10px 35px #243c3829; }
+.access-card h2 { margin: 0; font-size: 1.65rem; letter-spacing: -.045em; }
+.access-card p { line-height: 1.5; }
+.access-card .button { width: 100%; margin-top: .7rem; }
+#access-notice:empty { display: none; }
+.legend { position: absolute; z-index: 500; left: 1rem; bottom: 1.1rem; margin: 0; list-style: none; display: flex; flex-wrap: wrap; gap: .65rem 1rem; padding: .6rem .8rem; background: #fff; border: 1px solid var(--line); border-radius: .7rem; font-size: .875rem; }
+.legend li { display: flex; align-items: center; gap: .35rem; }
+.legend i { width: 1rem; height: .25rem; border-radius: .3rem; }
+.completed { background: #34764e; }
+.partial { background: #b76a25; }
+.unvisited { background: #798b8d; }
+@media (max-width: 720px) {
+  main { grid-template-columns: 1fr; }
+  .sidebar { border-right: 0; }
+  .map-panel { min-height: 28rem; }
+  body:not(.connected) .map-panel { order: -1; min-height: 21rem; }
+}

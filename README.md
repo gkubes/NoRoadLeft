@@ -1,6 +1,6 @@
 # NoRoadLeft
 
-NoRoadLeft is a mobile walking exploration app that turns a neighborhood into a completion game. Instead of finding the shortest route, it encourages people to walk streets they have not explored before.
+NoRoadLeft is a browser-based walking exploration app that turns a neighborhood into a completion game. Instead of finding the shortest route, it encourages people to walk streets they have not explored before.
 
 The map distinguishes visited and unvisited road segments. Walk data can come from live phone GPS recording or an activity recorded on a Garmin watch. NoRoadLeft matches each track to nearby streets, and progress accumulates over time so users can fill in neighborhoods and measure how much they have explored.
 
@@ -38,29 +38,48 @@ GPX exports should contain an ordered route geometry plus the route points or co
 
 ## Future Ideas
 
-- Neighborhood completion percentages
 - Fog-of-war map visualization
 - Streaks, challenges, and monthly statistics
 - Goals such as walking every road in a neighborhood
 
-## Development Status
+## Run v1 locally
 
-The project is in its initial planning stage. A mobile framework, storage model, mapping stack, and test tooling have not yet been selected.
+Open **NoRoadLeft in a browser** at [http://localhost:8080](http://localhost:8080) after starting the API below. The same browser app is served at the root of the NoRoadLeft K3s service.
 
-## Backend service
+The Map View covers all 53 Seattle Community Reporting Areas. Choose a neighborhood or tap **My location** to see how much of its eligible street length you’ve walked. The map colors streets as unvisited, partial, or completed. Use **Import a GPX walk** to add a recorded track and refresh your progress.
 
-The backend is a Go service built with Echo v5 and Huma. It exposes a dummy API, generated OpenAPI 3.1 JSON, and Prometheus metrics.
+The browser holds credentials in memory for the open session. In API-token mode, use the API token to connect. For Google sign-in, add the browser URL’s origin to the Google OAuth web client’s authorized JavaScript origins. Browser location requires HTTPS or localhost. [Google Sign-In setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
 
-Prerequisite: Go 1.23 or newer.
+For a local K3s installation, forward the service and open the URL above:
+
+```sh
+k3s kubectl --kubeconfig ~/.kube/config -n noroadleft \
+  port-forward svc/noroadleft-noroadleft 8080:8080
+```
+
+### Backend
+
+Use Go 1.25 or later. From the repository root, start the Echo and Huma service with persistent progress:
+
+```sh
+cd apps/api
+EXPLORATION_FILE=exploration.json go run ./cmd/server
+```
+
+The service binds to `127.0.0.1:8080` by default. It uses a bundled Seattle road and boundary snapshot and a single account. `EXPLORATION_FILE` points to a writable file for completed imports and derived street coverage. An unset variable gives the process an in-memory account. Set `API_TOKEN` to a private value when making the API reachable from another device. The default `local-token` is for loopback development.
+
+To enable Google authentication, set both `GOOGLE_OAUTH_CLIENT_ID` to the Google OAuth web client ID used by the sign-in client and `GOOGLE_ALLOWED_SUBJECT` to the account owner's Google ID token `sub` claim. The API requires both settings at startup if either is supplied. With Google authentication enabled, send the Google OpenID Connect ID token as `Authorization: Bearer <id_token>` over HTTPS. The API verifies the signature against Google's signing keys and checks the issuer, audience, expiry, and allowed subject. Only the configured Google account can access the server's exploration data. API-token authentication is available when both Google settings are unset.
+
+To build a standalone API binary:
 
 ```sh
 cd apps/api
 go mod download
 go build -o bin/noroadleft-server ./cmd/server
-./bin/noroadleft-server
+EXPLORATION_FILE=exploration.json ./bin/noroadleft-server
 ```
 
-For development, run `go run ./cmd/server` from `apps/api`; it builds and starts the server in one step. The server listens on `http://localhost:8080` (override with `HTTP_ADDR`). Try:
+The service exposes the Huma OpenAPI specification and Prometheus metrics. Try:
 
 ```sh
 curl -H 'Authorization: Bearer local-token' http://localhost:8080/api/v1/cities
@@ -68,13 +87,25 @@ curl http://localhost:8080/openapi.json
 curl http://localhost:8080/metrics
 ```
 
-Run tests from `apps/api` with `go test ./...`.
+From `apps/api`, run `go test -race ./...` and `go vet ./...`. Format Go code with `gofmt -w cmd/server`.
 
-### API authentication
+### Garmin Connect automatic walk import
 
-The v1 routes require a bearer token. Set `API_TOKEN` to a private value when making the API reachable from another device. The default `local-token` is for loopback development.
+1. Sign in to Garmin Connect Web and create a [Garmin Personal API key](https://developer.garmin.com/gc-developer-program/personal/personal-api/).
+2. Set `GARMIN_PERSONAL_API_KEY` in the API server's environment using your local secret store or hosting provider's secret settings. Set `EXPLORATION_FILE` to a writable path on persistent storage.
+3. Restart the API server and sync a GPS walk from your Garmin device to Garmin Connect. The API logs a count when it saves new imports and reports sync errors without logging credentials or GPS tracks.
 
-To enable Google authentication, set both `GOOGLE_OAUTH_CLIENT_ID` to the Google OAuth web client ID used by the sign-in client and `GOOGLE_ALLOWED_SUBJECT` to the account owner's Google ID token `sub` claim. The API requires both settings at startup if either is supplied. With Google authentication enabled, send the Google OpenID Connect ID token as `Authorization: Bearer <id_token>` over HTTPS. The API verifies the signature against Google's signing keys and checks the issuer, audience, expiry, and allowed subject. Only the configured Google account can access the server's exploration data. API-token authentication is available when both Google settings are unset.
+The single-account server checks the latest 100 Garmin activities at startup and every 15 minutes, including walking, speed walking, and hiking activities with a usable GPS track. Garmin activity IDs prevent repeat imports across restarts. Coverage is merged with your existing exploration progress. Garmin sync keeps original activity files in memory and saves the same matched street data as a manual import. The FIT decoder is provided by [FIT SDK for Go](https://github.com/muktihari/fit) under the BSD 3-Clause License.
+
+To disconnect, remove `GARMIN_PERSONAL_API_KEY` from the server environment and restart. You can also revoke the key in Garmin Connect Web. Previously imported walks stay in your exploration file.
+
+### Regenerate the OpenAPI contract
+
+Run from the repository root after changes to Huma operations:
+
+```sh
+go -C apps/api run ./cmd/server --export-openapi > openapi/openapi.yaml
+```
 
 ### Build and run with Docker
 
@@ -87,7 +118,7 @@ docker build -t noroadleft:local apps/api
 Start the container and publish the service on localhost:
 
 ```sh
-docker run --rm -p 8080:8080 noroadleft:local
+docker run --rm -p 127.0.0.1:8080:8080 noroadleft:local
 ```
 
 The service is now available at `http://localhost:8080`. In another terminal, try:
@@ -99,7 +130,7 @@ curl http://localhost:8080/openapi.json
 curl http://localhost:8080/metrics
 ```
 
-To use a different host port, change the left side of the mapping, for example `-p 9000:8080`.
+To use a different host port, change the left side of the mapping, for example `-p 127.0.0.1:9000:8080`. Mount a writable volume and set `EXPLORATION_FILE` to a path in it to retain progress across container restarts.
 
 ### Deploy with Helm
 
@@ -110,9 +141,10 @@ For a Helmfile-managed development deployment, including Gateway API CRDs and an
 ## Repository layout
 
 - `apps/api/`: Go API service and its Docker build context.
-- `apps/mobile/`: reserved for the React Native mobile client.
-- `apps/web/`: reserved for an optional browser UI.
+- `apps/api/cmd/server/web/`: browser map and bundled Leaflet 1.9.4 assets (BSD-2-Clause).
 - `charts/`: Kubernetes Helm charts.
+- `openapi/`: generated public API contract.
+- `scripts/build_seattle_dataset.py`: build an API-ready Seattle map snapshot.
 
 The chart README is generated from `charts/noroadleft/values.yaml` with [helm-docs](https://github.com/norwoodj/helm-docs); its JSON Schema is generated with the [helm-values-schema-json](https://github.com/losisin/helm-values-schema-json) plugin from the same file. Install the repository hook once with `git config core.hooksPath .githooks`; it blocks commits with stale chart metadata. With both tools installed locally, regenerate both files with:
 
@@ -126,6 +158,12 @@ The chart README is generated from `charts/noroadleft/values.yaml` with [helm-do
 - [Public API registry and change log](designs/apis.md)
 - [Hosting and private access options](designs/hosting-access-options.md)
 - [Phase one public API](designs/public-api-phase-one.md)
+
+## Map data and v1 scope
+
+V1 uses a conservative point-pair matcher and stores the union of covered intervals per street. A road is marked completed at 90% coverage. The neighborhood percentage uses actual coverage, including partial roads. Raw GPX coordinates are discarded after processing. Completed imports and progress are saved together when file persistence is enabled. If the service stops while an import is pending, upload the GPX again.
+
+On-phone walk recording, direct Garmin sync, route suggestions, GPX route export, and PostGIS storage are later work. See the [phase-one design](designs/public-api-phase-one.md) for the intended production approach and the [Seattle dataset notes](apps/api/cmd/server/assets/README.md) for source revisions, licensing, and regeneration.
 
 ## License
 

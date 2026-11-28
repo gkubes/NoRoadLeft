@@ -12,7 +12,7 @@ import (
 )
 
 func TestSupportRoutes(t *testing.T) {
-	server := newServer(staticBearer("test-token"))
+	server := testServer(t)
 	for _, test := range []struct {
 		path       string
 		wantStatus int
@@ -50,7 +50,7 @@ func v1Request(t *testing.T, server http.Handler, method, path string, body *byt
 }
 
 func TestV1EndpointsRequireBearerAuthentication(t *testing.T) {
-	server := newServer(staticBearer("test-token"))
+	server := testServer(t)
 	recorder := httptest.NewRecorder()
 	server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/cities", nil))
 	if recorder.Code != http.StatusUnauthorized {
@@ -59,7 +59,7 @@ func TestV1EndpointsRequireBearerAuthentication(t *testing.T) {
 }
 
 func TestV1ReadEndpointsAndValidation(t *testing.T) {
-	server := newServer(staticBearer("test-token"))
+	server := testServer(t)
 	for _, path := range []string{
 		"/api/v1/cities",
 		"/api/v1/cities/018f72ee-4d7a-7000-8000-000000000001",
@@ -76,11 +76,11 @@ func TestV1ReadEndpointsAndValidation(t *testing.T) {
 	}
 }
 
-func TestActivityImportIsMultipartAndIdempotent(t *testing.T) {
-	server := newServer(staticBearer("test-token"))
-	upload := func() *httptest.ResponseRecorder {
-		body := &bytes.Buffer{}
-		writer := multipart.NewWriter(body)
+func uploadGPX(t *testing.T, server http.Handler, track string) *httptest.ResponseRecorder {
+	t.Helper()
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	if track != "" {
 		header := textproto.MIMEHeader{}
 		header.Set("Content-Disposition", `form-data; name="file"; filename="walk.gpx"`)
 		header.Set("Content-Type", "application/gpx+xml")
@@ -88,19 +88,23 @@ func TestActivityImportIsMultipartAndIdempotent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := file.Write([]byte(`<?xml version="1.0"?><gpx version="1.1"></gpx>`)); err != nil {
+		if _, err := file.Write([]byte(track)); err != nil {
 			t.Fatal(err)
 		}
-		if err := writer.Close(); err != nil {
-			t.Fatal(err)
-		}
-		return v1Request(t, server, http.MethodPost, "/api/v1/activity-imports", body, writer.FormDataContentType())
 	}
-	first := upload()
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return v1Request(t, server, http.MethodPost, "/api/v1/activity-imports", body, writer.FormDataContentType())
+}
+
+func TestActivityImportIsMultipartAndIdempotent(t *testing.T) {
+	server := testServer(t)
+	first := uploadGPX(t, server, capitolHillTrack)
 	if first.Code != http.StatusAccepted {
 		t.Fatalf("first upload status = %d; body: %s", first.Code, first.Body.String())
 	}
-	second := upload()
+	second := uploadGPX(t, server, capitolHillTrack)
 	if second.Code != http.StatusOK {
 		t.Fatalf("duplicate upload status = %d; body: %s", second.Code, second.Body.String())
 	}
@@ -119,16 +123,47 @@ func TestActivityImportIsMultipartAndIdempotent(t *testing.T) {
 	}
 }
 
+func TestActivityImportRequiresOneBoundedGPXFile(t *testing.T) {
+	server := testServer(t)
+	for _, track := range []string{"", "<gpx/>"} {
+		if response := uploadGPX(t, server, track); response.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("invalid upload = %d, want 422: %s", response.Code, response.Body.String())
+		}
+	}
+
+	oversized := httptest.NewRequest(http.MethodPost, "/api/v1/activity-imports", nil)
+	oversized.Header.Set("Authorization", "Bearer test-token")
+	oversized.ContentLength = maxGPXBytes + (64 << 10) + 1
+	response := httptest.NewRecorder()
+	server.ServeHTTP(response, oversized)
+	if response.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized request (%d bytes) = %d, want 413", oversized.ContentLength, response.Code)
+	}
+}
+
 func TestOpenAPIV1Contract(t *testing.T) {
-	server := newServer(staticBearer("test-token"))
+	server := testServer(t)
 	recorder := httptest.NewRecorder()
 	server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/openapi.json", nil))
 	if recorder.Code != http.StatusOK {
 		t.Fatal(recorder.Code)
 	}
-	for _, required := range []string{"/api/v1/cities", "/api/v1/activity-imports", "bearerAuth", "maximum\":5000", "multipart/form-data"} {
+	for _, required := range []string{"/api/v1/cities", "/api/v1/activity-imports", "bearerAuth",
+		`"maximum":5000`, `"minimum":1`, `"maxItems":3`, `"maxLength":128`,
+		`"format":"uuid"`, `"enum":["unvisited","partial","completed"]`,
+		`"name":"If-None-Match"`, `"required":["file"]`, "multipart/form-data",
+		`"completionPercent":`, `"boundaryDataRevision":`} {
 		if !strings.Contains(recorder.Body.String(), required) {
 			t.Fatalf("OpenAPI is missing %q", required)
 		}
 	}
+}
+
+func testServer(t *testing.T) http.Handler {
+	t.Helper()
+	state, err := loadExploration("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newServer(state, staticBearer("test-token"))
 }

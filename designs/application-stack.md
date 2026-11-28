@@ -2,7 +2,7 @@
 
 ## Decision
 
-NoRoadLeft will use a Go backend and a React Native mobile client. The backend will be a modular monolith packaged as a multi-architecture OCI image so the same application can run on an ARM64 Raspberry Pi under K3s and later on a cloud Kubernetes service.
+NoRoadLeft will use a Go backend and an embedded browser client. The backend will be a modular monolith packaged as a multi-architecture OCI image so the same application can run on an ARM64 Raspberry Pi under K3s and later on a cloud Kubernetes service.
 
 ## Backend and API Contract
 
@@ -25,22 +25,14 @@ server.Any("/*", echo.WrapHandler(apiMux))
 
 Register application endpoints with `huma.Register`. Avoid direct Echo routes for normal API behavior because they bypass Huma validation and OpenAPI generation. Keep API transport structs separate from domain and database types so persistence changes do not accidentally alter the public contract.
 
-## Generated TypeScript Client
+## OpenAPI Contract
 
-Export a deterministic specification to `openapi/openapi.yaml` and commit it. Use Orval to generate TypeScript models, Fetch request functions, and TanStack Query hooks under `apps/mobile/src/api/generated/`. Never edit generated files manually.
-
-The contract pipeline is:
-
-```text
-Go API structs → Huma operations → OpenAPI 3.1 → Orval → TypeScript client
-```
-
-CI must regenerate the OpenAPI document and TypeScript client, then fail if either produces an uncommitted diff. This makes API changes visible during review and prevents drift between the server and mobile client.
+Huma exports a deterministic specification to `openapi/openapi.yaml`. CI regenerates the specification and checks for drift. The browser calls the API with Fetch on the same origin.
 
 ## Data and Geospatial Services
 
 Use PostgreSQL with PostGIS for users, activities, GPS tracks, street geometry, and exploration state. Access it through `pgx` and `sqlc`. Implement exploration-weighted routing as a Go domain package backed by PostGIS queries rather than as an independent service for the MVP.
 
-## Mobile and Deployment
+## Browser and Deployment
 
-Use React Native with TypeScript, MapLibre React Native, TanStack Query, and the generated Orval client. Deploy the backend and PostgreSQL to single-node K3s on an SSD-backed Raspberry Pi. Keep the API stateless, back up PostgreSQL off-device, and publish ARM64 and AMD64 images. Initial private access uses Tailscale Serve as described in [hosting-access-options.md](hosting-access-options.md).
+The Go service embeds the browser app and serves its Leaflet map at the root URL. Deploy the backend and PostgreSQL to single-node K3s on an SSD-backed Raspberry Pi. Keep the API stateless, back up PostgreSQL off-device, and publish ARM64 and AMD64 images. Initial private access uses Tailscale Serve as described in [hosting-access-options.md](hosting-access-options.md).

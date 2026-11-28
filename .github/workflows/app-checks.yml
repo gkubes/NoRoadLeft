@@ -1,0 +1,43 @@
+name: Application checks
+
+on:
+  pull_request:
+    paths:
+      - apps/api/**
+      - openapi/**
+      - .github/workflows/app-checks.yml
+  push:
+    branches: [main]
+    paths:
+      - apps/api/**
+      - openapi/**
+      - .github/workflows/app-checks.yml
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the API
+        working-directory: apps/api
+        run: |
+          test -z "$(gofmt -l cmd/server)"
+          go vet ./...
+          go test -race ./...
+      - name: Check the generated contract
+        run: |
+          go -C apps/api run ./cmd/server --export-openapi > openapi/openapi.yaml
+          git diff --exit-code -- openapi
+          test -z "$(git ls-files --others --exclude-standard openapi)"
+      - name: Check browser JavaScript
+        run: node --check apps/api/cmd/server/web/app.js

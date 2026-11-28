@@ -1,0 +1,9 @@
+apps/api/bin/
+/exploration.json
+/apps/api/exploration.json
+*.gpx
+.exploration-*
+.env
+.env.*
+*.env
+!.env.example
