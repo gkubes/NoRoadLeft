@@ -12,7 +12,7 @@ func TestBrowserShellAndAssets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := newServer(testUserExploration(state), staticBearer("test-token"))
+	server := newServer(testUserExploration(state), verifyTestBearer)
 	registerBrowser(server, "example.apps.googleusercontent.com")
 
 	for _, item := range []struct {

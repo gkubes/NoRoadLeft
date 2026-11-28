@@ -194,7 +194,7 @@ func notFoundID(id, want string) error {
 	return nil
 }
 func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
-	api.OpenAPI().Components.SecuritySchemes = map[string]*huma.SecurityScheme{"bearerAuth": {Type: "http", Scheme: "bearer", Description: "Google OpenID Connect ID token in Google mode, or the configured API token in API-token mode."}}
+	api.OpenAPI().Components.SecuritySchemes = map[string]*huma.SecurityScheme{"bearerAuth": {Type: "http", Scheme: "bearer", Description: "Google OpenID Connect ID token."}}
 	secure := func(op huma.Operation) huma.Operation {
 		op.Security = []map[string][]string{{"bearerAuth": {}}}
 		op.Errors = append(op.Errors, http.StatusUnauthorized)

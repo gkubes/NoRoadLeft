@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
@@ -165,10 +166,19 @@ func testServer(t *testing.T) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newServer(testUserExploration(state), staticBearer("test-token"))
+	return newServer(testUserExploration(state), verifyTestBearer)
 }
 
 func testUserExploration(state *apiState) *userExploration {
-	state.Owner = localUser
-	return &userExploration{states: map[userID]*apiState{localUser: state}}
+	state.Owner = testUser
+	return &userExploration{states: map[userID]*apiState{testUser: state}}
+}
+
+var testUser = identityUser("test-issuer", "test-user")
+
+func verifyTestBearer(_ context.Context, token string) userID {
+	if token == "test-token" {
+		return testUser
+	}
+	return ""
 }

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net/http"
@@ -22,48 +21,27 @@ type userID string
 
 type authenticatedUserKey struct{}
 
-const localUser userID = "local"
-
 func identityUser(issuer, subject string) userID {
 	return userID(fmt.Sprintf("%x", sha256.Sum256([]byte(issuer+"\x00"+subject))))
 }
 
 type bearerVerifier func(context.Context, string) userID
 
-func configureBearer(clientID, subject, apiToken string) (bearerVerifier, error) {
-	clientID = strings.TrimSpace(clientID)
-	subject = strings.TrimSpace(subject)
-	if clientID == "" && subject == "" {
-		if apiToken == "" {
-			apiToken = "local-token"
-		}
-		return staticBearer(apiToken), nil
-	}
-	if clientID == "" {
-		return nil, errors.New("GOOGLE_ALLOWED_SUBJECT requires GOOGLE_OAUTH_CLIENT_ID")
+func configureBearer(clientID string) (bearerVerifier, error) {
+	if strings.TrimSpace(clientID) == "" {
+		return nil, errors.New("GOOGLE_OAUTH_CLIENT_ID is required")
 	}
 
 	ctx := oidc.ClientContext(context.Background(), &http.Client{Timeout: 5 * time.Second})
 	keys := oidc.NewRemoteKeySet(ctx, googleJWKSURL)
-	return googleBearer(clientID, subject, keys), nil
+	return googleBearer(clientID, keys), nil
 }
 
-func staticBearer(token string) bearerVerifier {
-	expected := sha256.Sum256([]byte(token))
-	return func(_ context.Context, token string) userID {
-		actual := sha256.Sum256([]byte(token))
-		if subtle.ConstantTimeCompare(actual[:], expected[:]) == 1 {
-			return localUser
-		}
-		return ""
-	}
-}
-
-func googleBearer(clientID, subject string, keys oidc.KeySet) bearerVerifier {
+func googleBearer(clientID string, keys oidc.KeySet) bearerVerifier {
 	verifier := oidc.NewVerifier(googleIssuer, keys, &oidc.Config{ClientID: clientID})
 	return func(ctx context.Context, token string) userID {
 		idToken, err := verifier.Verify(ctx, token)
-		if err != nil || idToken.Subject == "" || len(idToken.Audience) != 1 || (subject != "" && idToken.Subject != subject) {
+		if err != nil || idToken.Subject == "" || len(idToken.Audience) != 1 {
 			return ""
 		}
 		return identityUser(googleIssuer, idToken.Subject)

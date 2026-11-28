@@ -136,7 +136,7 @@
       "type": "object",
       "properties": {
         "existingSecret": {
-          "description": "Existing Secret containing GOOGLE_OAUTH_CLIENT_ID and optionally GOOGLE_ALLOWED_SUBJECT and EXPLORATION_OWNER_SUBJECT. Leave empty to use API-token authentication.",
+          "description": "Existing Secret containing required GOOGLE_OAUTH_CLIENT_ID and optional GARMIN_OWNER_SUBJECT.",
           "type": "string"
         }
       }

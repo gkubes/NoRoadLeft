@@ -18,14 +18,14 @@ kubectl -n noroadleft create secret generic noroadleft-db-auth \
   --from-literal=password='use-a-long-random-password'
 ```
 
-The dev values enable Google sign-in using the `noroadleft-google-oauth` Secret in the same namespace. Create it before synchronizing using a local env file with `GOOGLE_OAUTH_CLIENT_ID`. Set `GOOGLE_ALLOWED_SUBJECT` to restrict access to one Google account. Set `EXPLORATION_OWNER_SUBJECT` to retain ownership of an existing exploration file when removing the restriction.
+The dev values enable Google sign-in using the `noroadleft-google-oauth` Secret in the same namespace. Create it before synchronizing using a local env file with `GOOGLE_OAUTH_CLIENT_ID`. Set `GARMIN_OWNER_SUBJECT` only if you configure automatic Garmin imports.
 
 ```sh
 kubectl -n noroadleft create secret generic noroadleft-google-oauth \
   --from-env-file=/path/to/google-oauth.env
 ```
 
-Set `googleAuth.existingSecret` to an empty string to use API-token authentication.
+Set `googleAuth.existingSecret` if your Secret uses a different name.
 
 Render the desired state first, then apply it:
 
