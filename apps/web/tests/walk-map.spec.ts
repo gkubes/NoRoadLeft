@@ -30,7 +30,7 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
   }));
 
   let garminLinked = false;
-  await page.route("https://connect.garmin.com/oauth2Confirm", (route) => {
+  await page.route("https://connect.garmin.com/oauth2Confirm?state=test", (route) => {
     garminLinked = true;
     return route.fulfill({ status: 303, headers: { location: "http://127.0.0.1:15173/?garmin=linked" } });
   });
@@ -44,7 +44,7 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
     switch (url.pathname) {
       case "/api/v1/garmin":
         if (request.method() === "POST") {
-          return route.fulfill({ json: { url: "https://connect.garmin.com/oauth2Confirm" } });
+          return route.fulfill({ json: { url: "https://connect.garmin.com/oauth2Confirm?state=test" } });
         }
         if (request.method() === "DELETE") garminLinked = false;
         return route.fulfill({ json: { available: true, linked: garminLinked } });
@@ -128,9 +128,10 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
   await expect(page.locator(".connection-list")).not.toContainText("GPX file import");
 
   await page.getByRole("button", { name: "Connect Garmin", exact: true }).click();
-  await expect(page.getByText("Garmin is connected. Sign in to return to your map.")).toBeVisible();
-  await page.getByRole("button", { name: "Sign in with Google" }).click();
-  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByText("Garmin is connected.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with Google" })).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("noroadleft.garmin-return-session"))).toBeNull();
   await page.getByRole("button", { name: "Disconnect Garmin" }).click();
   await expect(page.getByRole("button", { name: "Connect Garmin", exact: true })).toBeVisible();
 

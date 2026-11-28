@@ -173,7 +173,8 @@ function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [destination, setDestination] = useState<Destination>("map");
   const [activities, setActivities] = useState<ActivitySummary[]>([]);
-  const [notice, setNotice] = useState(garminResult);
+  const [notice, setNotice] = useState(garminResult.notice);
+  const [garminNotice, setGarminNotice] = useState(garminResult.notice);
   const pending = useRef<AbortController | null>(null);
   const accessTitle = useRef<HTMLHeadingElement>(null);
   const disconnected = useRef(false);
@@ -184,7 +185,7 @@ function App() {
 
   useEffect(() => () => pending.current?.abort(), []);
 
-  const signIn = useCallback(async (token: string) => {
+  const signIn = useCallback(async (token: string, resumeGarmin = false) => {
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
@@ -195,14 +196,20 @@ function App() {
       const areas = await neighborhoodsIn(token, cityId, signal);
       if (!signal.aborted) {
         setSession({ token, cityId, areas });
-        setDestination("map");
+        setDestination(resumeGarmin ? "settings" : "map");
         setActivities([]);
         setNotice("");
       }
     } catch (error) {
-      if (!signal.aborted) setNotice(errorMessage(error));
+      if (!signal.aborted) {
+        setNotice(resumeGarmin ? [garminResult.notice, errorMessage(error)].filter(Boolean).join(" ") : errorMessage(error));
+      }
     }
   }, []);
+
+  useEffect(() => {
+    if (garminResult.token) void signIn(garminResult.token, true);
+  }, [signIn]);
 
   if (!session) {
     const path = window.location.pathname.replace(/\/$/, "") || "/";
@@ -214,6 +221,7 @@ function App() {
   const disconnect = () => {
     pending.current?.abort();
     disconnected.current = true;
+    setGarminNotice("");
     setDestination("map");
     setSession(null);
   };
@@ -235,6 +243,7 @@ function App() {
     onDisconnect={disconnect}
     onDeleteAccount={removeAccount}
     token={session.token}
+    garminNotice={garminNotice}
     areas={session.areas}
     activities={activities}
     map={<WalkMap key="connected" session={session} onAreasChange={updateAreas} onImport={addActivity} />}

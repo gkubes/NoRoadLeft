@@ -32,8 +32,10 @@ func TestGarminOAuthProtocol(t *testing.T) {
 			if err := req.ParseForm(); err != nil {
 				t.Fatal(err)
 			}
-			if req.Method != http.MethodPost || req.Form.Get("client_id") != g.id ||
-				req.Form.Get("client_secret") != g.secret || req.Form.Get("grant_type") != "authorization_code" ||
+			id, secret, ok := req.BasicAuth()
+			if !ok || id != g.id || secret != g.secret || req.Method != http.MethodPost ||
+				req.Form.Has("client_id") || req.Form.Has("client_secret") ||
+				req.Form.Get("grant_type") != "authorization_code" || req.Form.Get("state") != "state" ||
 				req.Form.Get("code") != "approved-code" || req.Form.Get("code_verifier") != "verifier" ||
 				req.Form.Get("redirect_uri") != g.redirect {
 				t.Fatal("invalid token exchange")
@@ -67,7 +69,7 @@ func TestGarminOAuthProtocol(t *testing.T) {
 		t.Fatal("invalid PKCE redirect")
 	}
 	tokens, err := g.exchange(ctx, url.Values{"grant_type": {"authorization_code"}, "code": {"approved-code"},
-		"code_verifier": {"verifier"}, "redirect_uri": {g.redirect}})
+		"code_verifier": {"verifier"}, "redirect_uri": {g.redirect}, "state": {"state"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,8 +200,10 @@ func TestGarminLinkPersistence(t *testing.T) {
 			if err := req.ParseForm(); err != nil {
 				t.Fatal(err)
 			}
-			if req.Form.Get("grant_type") != "authorization_code" || req.Form.Get("code") != "approved-code" ||
-				len(req.Form.Get("code_verifier")) < 43 {
+			id, secret, ok := req.BasicAuth()
+			if !ok || id != g.id || secret != g.secret ||
+				req.Form.Get("grant_type") != "authorization_code" || req.Form.Get("code") != "approved-code" ||
+				len(req.Form.Get("code_verifier")) < 43 || len(req.Form.Get("state")) != 26 {
 				t.Fatal("invalid token exchange")
 			}
 			body = `{"access_token":"private-token","refresh_token":"refresh","expires_in":86400}`

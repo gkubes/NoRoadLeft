@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { errorMessage, garminStatus, startGarminLink, disconnectGarmin } from "./api";
 
-export function GarminLink({ token }: { token: string }) {
+const returnSessionKey = "noroadleft.garmin-return-session";
+const returnLifetimeMs = 10 * 60 * 1000;
+
+export function GarminLink({ token, returnNotice }: { token: string; returnNotice: string }) {
   const [status, setStatus] = useState<{ available: boolean; linked: boolean }>();
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(returnNotice);
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
 
@@ -29,7 +32,17 @@ export function GarminLink({ token }: { token: string }) {
         setStatus(await disconnectGarmin(token, controller.signal));
       } else {
         const { url } = await startGarminLink(token, controller.signal);
-        if (!controller.signal.aborted) window.location.assign(url);
+        if (!controller.signal.aborted) {
+          const state = new URL(url).searchParams.get("state");
+          if (state) {
+            try {
+              sessionStorage.setItem(returnSessionKey, JSON.stringify({ token, expires: Date.now() + returnLifetimeMs }));
+            } catch {
+              // The OAuth flow can still complete when browser storage is unavailable.
+            }
+          }
+          window.location.assign(url);
+        }
       }
     } catch (error) {
       if (!controller.signal.aborted) setNotice(errorMessage(error));
@@ -51,18 +64,35 @@ export function GarminLink({ token }: { token: string }) {
 }
 
 const results = new Map([
-  ["linked", "Garmin is connected. Sign in to return to your map."],
+  ["linked", "Garmin is connected."],
   ["canceled", "Garmin linking was canceled."],
   ["permission", "To link Garmin, allow activity sharing on the Garmin consent screen."],
   ["conflict", "A Garmin account is already linked. Disconnect the existing link before trying again."],
-  ["failed", "Couldn’t connect Garmin. Sign in and try again."],
+  ["failed", "Couldn’t connect Garmin. Try connecting again."],
 ]);
 
-export function takeGarminResult() {
+export function takeGarminResult(): { notice: string; token?: string } {
   const url = new URL(window.location.href);
   const result = url.searchParams.get("garmin");
-  if (!result) return "";
+  let pending: string | null = null;
+  try {
+    pending = sessionStorage.getItem(returnSessionKey);
+    sessionStorage.removeItem(returnSessionKey);
+  } catch {
+    // Sign in normally if browser storage is unavailable.
+  }
+  if (!result) return { notice: "" };
   url.searchParams.delete("garmin");
   window.history.replaceState(null, "", url);
-  return results.get(result) ?? "";
+  const notice = results.get(result) ?? "";
+  if (!pending || !notice) return { notice };
+  try {
+    const { token, expires } = JSON.parse(pending);
+    if (typeof token === "string" && typeof expires === "number" && expires > Date.now()) {
+      return { notice, token };
+    }
+  } catch {
+    // Ignore malformed tab storage.
+  }
+  return { notice };
 }

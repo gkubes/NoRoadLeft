@@ -17,6 +17,10 @@ web:
 googleAuth:
   existingSecret: noroadleft-google-oauth
 
+garmin:
+  existingSecret: noroadleft-garmin
+  redirectURI: https://noroadleft.com/api/v1/garmin/callback
+
 database:
   existingSecret: noroadleft-db-auth
   storage:

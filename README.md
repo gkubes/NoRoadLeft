@@ -123,7 +123,7 @@ Register NoRoadLeft in the [Garmin Connect Developer Program](https://developer.
 | `GARMIN_CLIENT_SECRET` | Garmin application's client secret |
 | `GARMIN_REDIRECT_URI` | Exact registered HTTPS redirect URI, for example `https://noroadleft.com/api/v1/garmin/callback` |
 
-Sign in to NoRoadLeft, choose **Connect Garmin**, and give activity-sharing consent on Garmin Connect. The browser returns to NoRoadLeft, where you can sign in again and see the link. **Disconnect Garmin** revokes the registration on Garmin Connect. Account deletion also queues Garmin disconnection. Previously imported walks stay in exploration storage when you disconnect.
+Sign in to NoRoadLeft, choose **Connect Garmin**, and give activity-sharing consent on Garmin Connect. The browser returns to NoRoadLeft, and resumes your signed-in session when the browser allows tab storage. **Disconnect Garmin** revokes the registration on Garmin Connect. Account deletion also queues Garmin disconnection. Previously imported walks stay in exploration storage when you disconnect.
 
 Garmin tokens are encrypted in PostgreSQL using the application client secret. Keep the same secret across replicas and restarts. Before rotating it, disconnect existing registrations or migrate their encrypted tokens. This release supports linking and disconnection. Automatic activity delivery requires a separate Activity API webhook integration. You can still import walks with a GPX file.
 

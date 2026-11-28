@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -114,7 +115,9 @@ func (g *garminLinker) providerRequest(ctx context.Context, method, endpoint, to
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
-	if token != "" {
+	if endpoint == g.tokenURL && form.Get("grant_type") == "authorization_code" {
+		req.SetBasicAuth(g.id, g.secret)
+	} else if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	req.Header.Set("Accept", "application/json")
@@ -146,8 +149,10 @@ func (g *garminLinker) providerRequest(ctx context.Context, method, endpoint, to
 }
 
 func (g *garminLinker) exchange(ctx context.Context, form url.Values) (garminTokens, error) {
-	form.Set("client_id", g.id)
-	form.Set("client_secret", g.secret)
+	if form.Get("grant_type") == "refresh_token" {
+		form.Set("client_id", g.id)
+		form.Set("client_secret", g.secret)
+	}
 	var tokens garminTokens
 	err := g.providerRequest(ctx, http.MethodPost, g.tokenURL, "", form, &tokens)
 	if err != nil {
@@ -165,14 +170,14 @@ func (g *garminLinker) identify(ctx context.Context, access string) (string, err
 		ID string `json:"userId"`
 	}
 	if err := g.providerRequest(ctx, http.MethodGet, g.apiURL+"/id", access, nil, &identity); err != nil {
-		return "", err
+		return "", fmt.Errorf("user ID: %w", err)
 	}
 	if strings.TrimSpace(identity.ID) == "" || len(identity.ID) > 256 {
 		return "", errors.New("invalid Garmin user ID")
 	}
 	var rawPermissions json.RawMessage
 	if err := g.providerRequest(ctx, http.MethodGet, g.apiURL+"/permissions", access, nil, &rawPermissions); err != nil {
-		return "", err
+		return "", fmt.Errorf("permissions: %w", err)
 	}
 	var permissions []string
 	if json.Unmarshal(rawPermissions, &permissions) != nil {
@@ -476,8 +481,9 @@ func registerGarmin(api huma.API, store *userExploration, secure func(huma.Opera
 
 func (g *garminLinker) finish(ctx context.Context, user userID, code, verifier, state string) string {
 	tokens, err := g.exchange(ctx, url.Values{"grant_type": {"authorization_code"},
-		"code": {code}, "code_verifier": {verifier}, "redirect_uri": {g.redirect}})
+		"code": {code}, "code_verifier": {verifier}, "redirect_uri": {g.redirect}, "state": {state}})
 	if err != nil {
+		slog.WarnContext(ctx, "Garmin authorization failed", "step", "token exchange", "reason", err.Error())
 		return "failed"
 	}
 	id, err := g.identify(ctx, tokens.Access)
@@ -485,11 +491,13 @@ func (g *garminLinker) finish(ctx context.Context, user userID, code, verifier, 
 		return "permission"
 	}
 	if err != nil {
+		slog.WarnContext(ctx, "Garmin authorization failed", "step", "load user ID or permissions", "reason", err.Error())
 		return "failed"
 	}
 	if err := g.save(ctx, user, id, state, tokens); errors.Is(err, errGarminConflict) {
 		return "conflict"
 	} else if err != nil {
+		slog.WarnContext(ctx, "Garmin authorization failed", "step", "save link")
 		return "failed"
 	}
 	return "linked"

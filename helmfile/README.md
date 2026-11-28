@@ -27,7 +27,7 @@ kubectl -n noroadleft create secret generic noroadleft-google-oauth \
 
 Set `googleAuth.existingSecret` if your Secret uses a different name.
 
-To enable Garmin Connect account linking, set `garmin.existingSecret: noroadleft-garmin` in the environment's NoRoadLeft values. The Secret must define `GARMIN_CLIENT_ID` and `GARMIN_CLIENT_SECRET`. For the public site, register `https://noroadleft.com/api/v1/garmin/callback` in Garmin's Developer Portal and set `garmin.redirectURI` to that same URL.
+The dev values enable Garmin Connect account linking through the `noroadleft-garmin` Secret. The Secret must define `GARMIN_CLIENT_ID` and `GARMIN_CLIENT_SECRET`. For the public site, register `https://noroadleft.com/api/v1/garmin/callback` in Garmin's Developer Portal and set `garmin.redirectURI` to that same URL.
 
 New installs create the `noroadleft-backend` and `noroadleft-frontend` Deployments and the `noroadleft-pg` CloudNativePG cluster. Its first PostgreSQL pod is `noroadleft-pg-1`.
 
