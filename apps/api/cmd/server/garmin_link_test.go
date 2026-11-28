@@ -45,9 +45,9 @@ func TestGarminOAuthProtocol(t *testing.T) {
 			response = `{"userId":"garmin-user"}`
 		case g.apiURL + "/permissions":
 			if allowActivities {
-				response = `[["ACTIVITY_EXPORT"]]`
+				response = `{"permissions":["ACTIVITY_EXPORT"]}`
 			} else {
-				response = `["COURSE_IMPORT"]`
+				response = `{"permissions":["COURSE_IMPORT"]}`
 			}
 		default:
 			t.Fatal("unexpected provider request")
@@ -286,5 +286,52 @@ func TestGarminLinkPersistence(t *testing.T) {
 	var linked bool
 	if err := g.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM garmin_links WHERE user_id = $1)", alice).Scan(&linked); err != nil || linked {
 		t.Fatalf("local Garmin registration still exists: %v", err)
+	}
+}
+
+func TestParseGarminPermissions(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		want string
+		bad  bool
+	}{
+		{`["ACTIVITY_EXPORT"]`, "ACTIVITY_EXPORT", false},
+		{`[["ACTIVITY_EXPORT"]]`, "ACTIVITY_EXPORT", false},
+		{`{"permissions":["COURSE_IMPORT"]}`, "COURSE_IMPORT", false},
+		{`{"userPermissions":[["ACTIVITY_EXPORT"]]}`, "ACTIVITY_EXPORT", false},
+		{`{"unrelated":["ACTIVITY_EXPORT"]}`, "", true},
+		{`{"permissions":null}`, "", true},
+		{`{"permissions":[],"userPermissions":["ACTIVITY_EXPORT"]}`, "", true},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			permissions, err := parseGarminPermissions(json.RawMessage(tc.body))
+			if tc.bad {
+				if err == nil {
+					t.Fatal("accepted invalid response")
+				}
+			} else if err != nil || len(permissions) != 1 || permissions[0] != tc.want {
+				t.Fatalf("permissions = %v, error = %v", permissions, err)
+			}
+		})
+	}
+}
+
+func TestGarminStateCookieRequiresHTTPS(t *testing.T) {
+	state := strings.Repeat("A", 26)
+	for _, ttl := range []int{int(garminLifetime.Seconds()), -1} {
+		cookie, err := http.ParseSetCookie(garminCookie(state, ttl))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cookie.Name != "__Host-nrl_garmin" || cookie.Path != "/" || cookie.Domain != "" ||
+			!cookie.Secure || !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode || cookie.MaxAge != ttl {
+			t.Fatalf("unexpected state cookie attributes: %s", cookie)
+		}
+	}
+	t.Setenv("GARMIN_CLIENT_ID", "test-app")
+	t.Setenv("GARMIN_CLIENT_SECRET", "test-secret")
+	t.Setenv("GARMIN_REDIRECT_URI", "http://noroadleft.com"+garminCallbackPath)
+	if _, err := openGarmin(t.Context(), nil); err == nil {
+		t.Fatal("accepted a non-HTTPS Garmin callback")
 	}
 }

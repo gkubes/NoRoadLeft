@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { errorMessage, garminStatus, startGarminLink, disconnectGarmin } from "./api";
 
-const returnSessionKey = "noroadleft.garmin-return-session";
-const returnLifetimeMs = 10 * 60 * 1000;
-
 export function GarminLink({ token, returnNotice }: { token: string; returnNotice: string }) {
   const [status, setStatus] = useState<{ available: boolean; linked: boolean }>();
   const [notice, setNotice] = useState(returnNotice);
@@ -32,17 +29,7 @@ export function GarminLink({ token, returnNotice }: { token: string; returnNotic
         setStatus(await disconnectGarmin(token, controller.signal));
       } else {
         const { url } = await startGarminLink(token, controller.signal);
-        if (!controller.signal.aborted) {
-          const state = new URL(url).searchParams.get("state");
-          if (state) {
-            try {
-              sessionStorage.setItem(returnSessionKey, JSON.stringify({ token, expires: Date.now() + returnLifetimeMs }));
-            } catch {
-              // The OAuth flow can still complete when browser storage is unavailable.
-            }
-          }
-          window.location.assign(url);
-        }
+        if (!controller.signal.aborted) window.location.assign(url);
       }
     } catch (error) {
       if (!controller.signal.aborted) setNotice(errorMessage(error));
@@ -71,28 +58,11 @@ const results = new Map([
   ["failed", "Couldn’t connect Garmin. Try connecting again."],
 ]);
 
-export function takeGarminResult(): { notice: string; token?: string } {
+export function takeGarminResult(): string {
   const url = new URL(window.location.href);
   const result = url.searchParams.get("garmin");
-  let pending: string | null = null;
-  try {
-    pending = sessionStorage.getItem(returnSessionKey);
-    sessionStorage.removeItem(returnSessionKey);
-  } catch {
-    // Sign in normally if browser storage is unavailable.
-  }
-  if (!result) return { notice: "" };
+  if (!result) return "";
   url.searchParams.delete("garmin");
   window.history.replaceState(null, "", url);
-  const notice = results.get(result) ?? "";
-  if (!pending || !notice) return { notice };
-  try {
-    const { token, expires } = JSON.parse(pending);
-    if (typeof token === "string" && typeof expires === "number" && expires > Date.now()) {
-      return { notice, token };
-    }
-  } catch {
-    // Ignore malformed tab storage.
-  }
-  return { notice };
+  return results.get(result) ?? "";
 }
