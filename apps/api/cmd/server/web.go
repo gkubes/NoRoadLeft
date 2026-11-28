@@ -39,7 +39,7 @@ func registerBrowser(e *echo.Echo, googleClientID string) {
 	})
 	e.GET("/web/*", echo.WrapHandler(http.StripPrefix("/web", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasSuffix(r.URL.Path, ".js") && !strings.HasSuffix(r.URL.Path, ".css") &&
-			!strings.HasPrefix(r.URL.Path, "/vendor/images/") {
+			r.URL.Path != "/brand-mark.svg" && !strings.HasPrefix(r.URL.Path, "/vendor/images/") {
 			http.NotFound(w, r)
 			return
 		}

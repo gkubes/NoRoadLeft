@@ -19,7 +19,7 @@ button:disabled, select:disabled { cursor: default; opacity: .55; }
   border-bottom: 1px solid var(--line); background: #fff;
 }
 .brand { display: flex; align-items: center; gap: .7rem; font-size: 1.3rem; font-weight: 800; letter-spacing: -.045em; }
-.mark { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: .65rem; background: #dff0ca; }
+.mark { width: 2.1rem; height: 2.1rem; }
 main { display: grid; grid-template-columns: minmax(18rem, 22rem) 1fr; min-height: calc(100dvh - 4.5rem); }
 .sidebar { padding: clamp(1rem, 3vw, 2.25rem); border-right: 1px solid var(--line); }
 h1 { margin: 0 0 1.3rem; font-size: clamp(1.65rem, 3vw, 2.25rem); letter-spacing: -.06em; }

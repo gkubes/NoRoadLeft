@@ -19,6 +19,8 @@ func TestBrowserShellAndAssets(t *testing.T) {
 		path, marker string
 	}{
 		{"/", "example.apps.googleusercontent.com"},
+		{"/", `<link rel="icon" type="image/svg+xml" href="/web/brand-mark.svg">`},
+		{"/web/brand-mark.svg", "<svg "},
 		{"/web/app.js", "/api/v1"},
 		{"/web/styles.css", ".sidebar"},
 		{"/web/vendor/leaflet.js", "Leaflet 1.9.4"},
@@ -27,6 +29,9 @@ func TestBrowserShellAndAssets(t *testing.T) {
 		server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, item.path, nil))
 		if response.Code != 200 || !strings.Contains(response.Body.String(), item.marker) {
 			t.Fatalf("unexpected browser response at %s: HTTP %d", item.path, response.Code)
+		}
+		if item.path == "/web/brand-mark.svg" && response.Header().Get("Content-Type") != "image/svg+xml" {
+			t.Fatalf("unexpected favicon content type: %q", response.Header().Get("Content-Type"))
 		}
 	}
 	response := httptest.NewRecorder()
