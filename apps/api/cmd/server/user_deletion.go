@@ -54,6 +54,13 @@ func openUserDeletions(ctx context.Context, dsn string) (*postgresUserDeletions,
 	// A row disables access. Clearing requested_at completes cleanup while
 	// keeping the account disabled for future tokens from the same identity.
 	_, err = db.ExecContext(ctx, `
+		CREATE TABLE IF NOT EXISTS browser_sessions (
+			token_hash bytea PRIMARY KEY,
+			user_id text NOT NULL,
+			expires_at timestamptz NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS browser_sessions_expires_idx ON browser_sessions (expires_at);
+		CREATE INDEX IF NOT EXISTS browser_sessions_user_idx ON browser_sessions (user_id);
 		CREATE TABLE IF NOT EXISTS pending_user_deletes (
 			user_id text PRIMARY KEY,
 			requested_at timestamptz
@@ -107,6 +114,7 @@ func (queue *postgresUserDeletions) pending(ctx context.Context) ([]userID, erro
 
 func (queue *postgresUserDeletions) complete(ctx context.Context, user userID) error {
 	_, err := queue.db.ExecContext(ctx, `
+		WITH revoked AS (DELETE FROM browser_sessions WHERE user_id = $1)
 		UPDATE pending_user_deletes SET requested_at = NULL WHERE user_id = $1
 	`, user)
 	return err

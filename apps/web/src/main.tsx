@@ -1,15 +1,14 @@
-import { forgetSessionToken, readSessionToken, rememberSessionToken } from "./session";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createRoot } from "react-dom/client";
 import type { LatLngTuple } from "leaflet";
-import { deleteAccount, errorMessage, importWalk, neighborhoodsIn, seattleId, type Neighborhood, type RoadStatus } from "./api";
+import { deleteAccount, createBrowserSession, endBrowserSession, SessionRequiredError, errorMessage, importWalk, neighborhoodsIn, seattleId, type Neighborhood, type RoadStatus } from "./api";
 import { Application, type ActivitySummary, type Destination } from "./Application";
 import { neighborhoodAt, roadColors, StreetMap, type MapView } from "./StreetMap";
 import { HowItWorksPage, LandingPage, PrivacyPage } from "./PublicPages";
 import { takeGarminResult } from "./GarminLink";
 import "./styles.css";
 
-type Session = { token: string; cityId: string; areas: Neighborhood[] };
+type Session = { cityId: string; areas: Neighborhood[] };
 
 function formatPercent(value: number) {
   if (value > 0 && value < 0.01) return "<0.01%";
@@ -111,13 +110,13 @@ function WalkMap({
     setImporting(true);
     setNotice("Importing your walk…");
     try {
-      const result = await importWalk(session.token, file, signal);
+      const result = await importWalk(file, signal);
       if (signal.aborted) return;
       if (!result.completed) {
         setNotice("Matching is still running. Reconnect to refresh progress.");
         return;
       }
-      const updated = await neighborhoodsIn(session.token, session.cityId, signal);
+      const updated = await neighborhoodsIn(session.cityId, signal);
       if (signal.aborted) return;
       const previous = new Map((areas ?? []).map((area) => [String(area.id), area]));
       const changed = updated.filter((area) => area.properties.exploredLengthM > (previous.get(String(area.id))?.properties.exploredLengthM ?? 0));
@@ -159,7 +158,7 @@ function WalkMap({
       <p className="notice" role="status">{roadNotice}</p>
     </aside>
     {session && areas && <section className="map-panel" aria-label="Seattle street map">
-      <StreetMap token={session.token} areas={areas} view={view} location={location}
+      <StreetMap areas={areas} view={view} location={location}
         onSelect={selectArea} onStatus={setRoadNotice} />
       <ul className="legend" aria-label="Street status">
         {roadStatuses.map((status) => <li key={status}><i style={{ background: roadColors[status] }} />{status}</li>)}
@@ -169,12 +168,19 @@ function WalkMap({
 }
 
 const garminResult = takeGarminResult();
+try {
+  sessionStorage.removeItem("noroadleft.session");
+  sessionStorage.removeItem("noroadleft.garmin-return-session");
+} catch {
+  // Browser storage may be disabled.
+}
 
 function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [destination, setDestination] = useState<Destination>("map");
   const [activities, setActivities] = useState<ActivitySummary[]>([]);
   const [notice, setNotice] = useState(garminResult);
+  const [sessionNotice, setSessionNotice] = useState("");
   const [garminNotice, setGarminNotice] = useState(garminResult);
   const pending = useRef<AbortController | null>(null);
   const accessTitle = useRef<HTMLHeadingElement>(null);
@@ -186,54 +192,62 @@ function App() {
 
   useEffect(() => () => pending.current?.abort(), []);
 
-  const signIn = useCallback(async (token: string, resumeGarmin = false) => {
+  const loadSession = useCallback(async (token?: string) => {
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
     const { signal } = controller;
-    setNotice("Connecting…");
+    if (token) setNotice("Connecting…");
     try {
-      const cityId = await seattleId(token, signal);
-      const areas = await neighborhoodsIn(token, cityId, signal);
+      if (token) await createBrowserSession(token, signal);
+      const cityId = await seattleId(signal);
+      const areas = await neighborhoodsIn(cityId, signal);
       if (!signal.aborted) {
-        rememberSessionToken(token);
-        setSession({ token, cityId, areas });
-        setDestination(resumeGarmin ? "settings" : "map");
+        setSession({ cityId, areas });
+        setDestination(garminResult ? "settings" : "map");
         setActivities([]);
         setNotice("");
       }
     } catch (error) {
-      if (!signal.aborted) {
-        setNotice(resumeGarmin ? [garminResult, errorMessage(error)].filter(Boolean).join(" ") : errorMessage(error));
+      if (!signal.aborted && (token || !(error instanceof SessionRequiredError))) {
+        setNotice([garminResult, errorMessage(error)].filter(Boolean).join(" "));
       }
     }
   }, []);
 
   useEffect(() => {
-    const token = window.location.pathname === "/" ? readSessionToken() : null;
-    if (token) void signIn(token, Boolean(garminResult));
-  }, [signIn]);
+    if (window.location.pathname === "/") void loadSession();
+  }, [loadSession]);
 
   if (!session) {
     const path = window.location.pathname.replace(/\/$/, "") || "/";
     if (path === "/how-it-works") return <HowItWorksPage />;
     if (path === "/privacy") return <PrivacyPage />;
-    return <LandingPage onSignIn={signIn} notice={notice} accessTitle={accessTitle} />;
+    return <LandingPage onSignIn={loadSession} notice={notice} accessTitle={accessTitle} />;
   }
 
   const disconnect = () => {
     pending.current?.abort();
     disconnected.current = true;
-    forgetSessionToken();
+    setSessionNotice("");
     setGarminNotice("");
     setDestination("map");
     setSession(null);
   };
 
+  const signOut = async () => {
+    try {
+      await endBrowserSession();
+      disconnect();
+    } catch (error) {
+      setSessionNotice(errorMessage(error));
+    }
+  };
+
   const removeAccount = async () => {
     const controller = new AbortController();
     pending.current = controller;
-    await deleteAccount(session.token, controller.signal);
+    await deleteAccount(controller.signal);
     setNotice("Your account deletion request was received.");
     disconnect();
   };
@@ -244,10 +258,10 @@ function App() {
   return <Application
     destination={destination}
     onNavigate={setDestination}
-    onDisconnect={disconnect}
+    onDisconnect={() => void signOut()}
     onDeleteAccount={removeAccount}
-    token={session.token}
     garminNotice={garminNotice}
+    sessionNotice={sessionNotice}
     areas={session.areas}
     activities={activities}
     map={<WalkMap key="connected" session={session} onAreasChange={updateAreas} onImport={addActivity} />}

@@ -39,8 +39,25 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
   let accountDeletes = 0;
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
-    expect(request.headers().authorization).toBe("Bearer test-token");
     const url = new URL(request.url());
+    const headers = await request.allHeaders();
+    if (url.pathname === "/api/v1/session") {
+      expect(headers["x-noroadleft-request"]).toBe("browser");
+      if (request.method() === "POST") {
+        expect(headers.authorization).toBe("Bearer test-token");
+        return route.fulfill({ status: 204, headers: {
+          "set-cookie": "__Host-nrl_session=browser-session; Secure; HttpOnly; SameSite=Lax; Path=/",
+        } });
+      }
+      expect(request.method()).toBe("DELETE");
+      expect(headers.authorization).toBeUndefined();
+      return route.fulfill({ status: 204, headers: {
+        "set-cookie": "__Host-nrl_session=; Max-Age=0; Secure; HttpOnly; SameSite=Lax; Path=/",
+      } });
+    }
+    expect(headers.authorization).toBeUndefined();
+    if (!headers.cookie?.includes("__Host-nrl_session=browser-session")) return route.fulfill({ status: 401 });
+    if (request.method() !== "GET") expect(headers["x-noroadleft-request"]).toBe("browser");
     switch (url.pathname) {
       case "/api/v1/garmin":
         if (request.method() === "POST") {
@@ -85,7 +102,9 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
       case "/api/v1/account":
         expect(request.method()).toBe("DELETE");
         accountDeletes++;
-        return route.fulfill({ status: 202, json: { status: "accepted" } });
+        return route.fulfill({ status: 202, json: { status: "accepted" }, headers: {
+          "set-cookie": "__Host-nrl_session=; Max-Age=0; Secure; HttpOnly; SameSite=Lax; Path=/",
+        } });
       default:
         throw new Error(`Unexpected request to ${url.pathname}`);
     }

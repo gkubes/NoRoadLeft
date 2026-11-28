@@ -20,6 +20,7 @@ type userExploration struct {
 	states    map[userID]*apiState
 	deletions userDeletionQueue
 	garmin    *garminLinker
+	sessions  browserSessions
 }
 
 func newUserExploration(path string) *userExploration {

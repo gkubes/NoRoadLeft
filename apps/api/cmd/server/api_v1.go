@@ -194,14 +194,21 @@ func notFoundID(id, want string) error {
 	return nil
 }
 func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
-	api.OpenAPI().Components.SecuritySchemes = map[string]*huma.SecurityScheme{"bearerAuth": {Type: "http", Scheme: "bearer", Description: "Google OpenID Connect ID token."}}
+	api.OpenAPI().Components.SecuritySchemes = map[string]*huma.SecurityScheme{"bearerAuth": {Type: "http", Scheme: "bearer", Description: "Google OpenID Connect ID token."},
+		"browserSession": {Type: "apiKey", In: "cookie", Name: browserSessionCookie, Description: "Server-issued HTTPS session. Cookie-authenticated writes require X-NoRoadLeft-Request: browser."}}
 	secure := func(op huma.Operation) huma.Operation {
-		op.Security = []map[string][]string{{"bearerAuth": {}}}
+		op.Security = []map[string][]string{{"bearerAuth": {}}, {"browserSession": {}}}
 		op.Errors = append(op.Errors, http.StatusUnauthorized)
+		if op.Method != http.MethodGet && op.Method != http.MethodHead {
+			op.Parameters = append(op.Parameters, &huma.Param{
+				Name: browserRequestHeader, In: "header", Description: "Required when authenticating with a browser session cookie.",
+				Schema: &huma.Schema{Type: "string", Enum: []any{browserRequestValue}},
+			})
+		}
 		if strings.Contains(op.Path, "{") {
 			op.Errors = append(op.Errors, http.StatusNotFound)
 		}
-		op.Middlewares = huma.Middlewares{requireBearer(api, verify)}
+		op.Middlewares = huma.Middlewares{requireAuthentication(api, verify, store)}
 		if op.OperationID != "delete-account" {
 			op.Errors = append(op.Errors, http.StatusForbidden, http.StatusServiceUnavailable)
 			op.Middlewares = append(op.Middlewares, func(ctx huma.Context, next func(huma.Context)) {
@@ -218,18 +225,19 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 		}
 		return op
 	}
+	registerBrowserSession(api, store, verify)
 	registerGarmin(api, store, secure)
 	huma.Register(api, secure(huma.Operation{
 		OperationID: "delete-account", Method: http.MethodDelete, Path: "/api/v1/account",
 		Summary: "Unenroll and delete the authenticated account", Tags: []string{"account"},
 		Description:   "Immediately unenrolls the authenticated account and queues deletion of saved exploration and activity data. Repeated requests are safe. A minimal account marker prevents future sign-ins from recreating the account.",
-		DefaultStatus: http.StatusAccepted, Errors: []int{http.StatusServiceUnavailable},
-	}), func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+		DefaultStatus: http.StatusAccepted, Errors: []int{http.StatusForbidden, http.StatusServiceUnavailable},
+	}), func(ctx context.Context, _ *struct{}) (*browserSessionResponse, error) {
 		user := ctx.Value(authenticatedUserKey{}).(userID)
 		if err := store.requestDeletion(ctx, user); err != nil {
 			return nil, err
 		}
-		return &struct{}{}, nil
+		return &browserSessionResponse{Cookie: sessionCookie("", -1), Cache: "no-store"}, nil
 	})
 	huma.Register(api, secure(huma.Operation{OperationID: "list-cities", Method: http.MethodGet, Path: "/api/v1/cities", Summary: "List supported cities", Tags: []string{"cities"}}), func(context.Context, *struct{}) (*listCitiesResponse, error) {
 		var out listCitiesResponse

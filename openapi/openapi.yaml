@@ -583,6 +583,11 @@ components:
       description: Google OpenID Connect ID token.
       scheme: bearer
       type: http
+    browserSession:
+      description: "Server-issued HTTPS session. Cookie-authenticated writes require X-NoRoadLeft-Request: browser."
+      in: cookie
+      name: __Host-nrl_session
+      type: apiKey
     garminCallbackCookie:
       description: Single-use browser binding issued when Garmin linking starts.
       in: cookie
@@ -597,15 +602,36 @@ paths:
     delete:
       description: Immediately unenrolls the authenticated account and queues deletion of saved exploration and activity data. Repeated requests are safe. A minimal account marker prevents future sign-ins from recreating the account.
       operationId: delete-account
+      parameters:
+        - description: Required when authenticating with a browser session cookie.
+          in: header
+          name: X-NoRoadLeft-Request
+          schema:
+            enum:
+              - browser
+            type: string
       responses:
         "202":
           description: Accepted
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
         "401":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ErrorModel"
           description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
         "500":
           content:
             application/problem+json:
@@ -620,6 +646,7 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth: []
+        - browserSession: []
       summary: Unenroll and delete the authenticated account
       tags:
         - account
@@ -678,6 +705,7 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth: []
+        - browserSession: []
       summary: Get activity result
       tags:
         - activities
@@ -736,6 +764,7 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth: []
+        - browserSession: []
       summary: Get accepted matched road geometry
       tags:
         - activities
@@ -744,6 +773,13 @@ paths:
       description: Upload one GPX track file up to 25 MiB and 250,000 points. The file must have a track segment with at least two distinct WGS84 points. When present, times must be RFC 3339 and in recording order.
       operationId: create-activity-import
       parameters:
+        - description: Required when authenticating with a browser session cookie.
+          in: header
+          name: X-NoRoadLeft-Request
+          schema:
+            enum:
+              - browser
+            type: string
         - in: header
           name: Idempotency-Key
           schema:
@@ -824,6 +860,7 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth: []
+        - browserSession: []
       summary: Upload a GPX activity
       tags:
         - activity-imports
@@ -882,6 +919,7 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth: []
+        - browserSession: []
       summary: Get GPX import status
       tags:
         - activity-imports
@@ -921,6 +959,7 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth: []
+        - browserSession: []
       summary: List supported cities
       tags:
         - cities
@@ -984,6 +1023,7 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth: []
+        - browserSession: []
       summary: Get city metadata
       tags:
         - cities
@@ -1055,12 +1095,21 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth: []
+        - browserSession: []
       summary: List neighborhood boundaries and progress
       tags:
         - neighborhoods
   /api/v1/garmin:
     delete:
       operationId: delete-garmin-link
+      parameters:
+        - description: Required when authenticating with a browser session cookie.
+          in: header
+          name: X-NoRoadLeft-Request
+          schema:
+            enum:
+              - browser
+            type: string
       responses:
         "200":
           content:
@@ -1100,6 +1149,7 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth: []
+        - browserSession: []
       summary: Disconnect the linked Garmin account
       tags:
         - garmin
@@ -1138,11 +1188,20 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth: []
+        - browserSession: []
       summary: Get Garmin account linking status
       tags:
         - garmin
     post:
       operationId: start-garmin-link
+      parameters:
+        - description: Required when authenticating with a browser session cookie.
+          in: header
+          name: X-NoRoadLeft-Request
+          schema:
+            enum:
+              - browser
+            type: string
       responses:
         "200":
           content:
@@ -1183,6 +1242,7 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth: []
+        - browserSession: []
       summary: Start Garmin authorization
       tags:
         - garmin
@@ -1333,6 +1393,7 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth: []
+        - browserSession: []
       summary: Get a neighborhood boundary and progress
       tags:
         - neighborhoods
@@ -1444,6 +1505,99 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth: []
+        - browserSession: []
       summary: List road segments and exploration state
       tags:
         - roads
+  /api/v1/session:
+    delete:
+      description: Revokes the session identified by the browser cookie and clears the cookie. Repeated requests are safe.
+      operationId: delete-browser-session
+      parameters:
+        - description: Required same-origin browser write header
+          in: header
+          name: X-NoRoadLeft-Request
+          required: true
+          schema:
+            description: Required same-origin browser write header
+            enum:
+              - browser
+            type: string
+      responses:
+        "204":
+          description: No Content
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      summary: Sign out of the browser session
+      tags:
+        - account
+    post:
+      operationId: create-browser-session
+      responses:
+        "204":
+          description: No Content
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - bearerAuth: []
+      summary: Exchange a Google ID token for a browser session
+      tags:
+        - account

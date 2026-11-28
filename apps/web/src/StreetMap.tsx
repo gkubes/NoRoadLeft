@@ -37,7 +37,6 @@ function createMap(container: HTMLDivElement) {
 }
 
 type Props = {
-  token: string;
   areas: Neighborhood[];
   view: MapView | null;
   location: L.LatLngTuple | null;
@@ -45,7 +44,7 @@ type Props = {
   onStatus: (status: string) => void;
 };
 
-export function StreetMap({ token, areas, view, location, onSelect, onStatus }: Props) {
+export function StreetMap({ areas, view, location, onSelect, onStatus }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const layers = useRef<ReturnType<typeof createMap> | null>(null);
   const selectedId = view?.id;
@@ -118,7 +117,7 @@ export function StreetMap({ token, areas, view, location, onSelect, onStatus }: 
       try {
         let cursor: string | undefined;
         do {
-          const page = await roadPage(token, id, cursor, signal);
+          const page = await roadPage(id, cursor, signal);
           if (signal.aborted) return;
           roads.addData(page);
           cursor = page.nextCursor;
@@ -130,7 +129,7 @@ export function StreetMap({ token, areas, view, location, onSelect, onStatus }: 
     }
     void loadRoads();
     return () => controller.abort();
-  }, [token, selectedId, areas, onStatus]);
+  }, [selectedId, areas, onStatus]);
 
   return <div id="map" ref={container} tabIndex={0} aria-label="Interactive map" />;
 }
