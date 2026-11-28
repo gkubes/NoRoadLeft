@@ -53,7 +53,7 @@ function WorkspaceHeader({ destination, onDisconnect }: { destination: Destinati
   const [kicker, title] = titles[destination];
   return <header className="workspace-header">
     <div><p>{kicker}</p><h1>{title}</h1></div>
-    <button className="workspace-account" onClick={onDisconnect}>Disconnect</button>
+    <button className="workspace-account" onClick={onDisconnect}>Sign Out</button>
   </header>;
 }
 

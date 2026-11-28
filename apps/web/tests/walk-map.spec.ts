@@ -10,7 +10,7 @@ const neighborhood = {
   properties: { name: "Capitol Hill", completionPercent: 25, exploredLengthM: 402, totalEligibleLengthM: 1609 },
 };
 
-test("sign in, locate, import a walk, refresh progress, and disconnect", async ({ page, context }) => {
+test("sign in, locate, import a walk, refresh progress, and sign out", async ({ page, context }) => {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 47.62, longitude: -122.32 });
 
@@ -116,7 +116,7 @@ test("sign in, locate, import a walk, refresh progress, and disconnect", async (
 
   await page.getByRole("button", { name: "Map" }).click();
   await expect(page.getByLabel("Seattle neighborhood")).toBeVisible();
-  await page.getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("button", { name: "Sign Out" }).click();
   await expect(page.getByRole("heading", { name: "Open your map" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Walk every street/i })).toBeVisible();

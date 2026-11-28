@@ -22,7 +22,7 @@ async function request<T>(token: string, path: string, options: RequestInit): Pr
     cache: "no-store",
   });
   if (response.status === 401) {
-    throw new Error("Sign-in failed or expired. Disconnect and sign in again.");
+    throw new Error("Sign-in failed or expired. Sign out and sign in again.");
   }
   if (!response.ok) {
     const error = await response.json().catch(() => null);
