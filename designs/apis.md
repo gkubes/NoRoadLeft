@@ -78,3 +78,7 @@ Do not rewrite old change-log entries. Corrections should be recorded as a new e
 - Established that public request constraints must use Huma validation annotations so runtime validation and the generated OpenAPI contract remain aligned.
 - Implemented the v1 city, neighborhood, road, activity-import, and activity transport contracts with bearer authentication and Huma validation. The current service uses deterministic in-memory data while the PostGIS ingestion and map-matching layers are built.
 - Removed the temporary `GET /api/v1/hello` smoke-test endpoint; service health is available through the standard support routes and deployment checks.
+
+### Google authentication
+
+- Added optional Google OpenID Connect bearer authentication for the configured Google account on all v1 operations. The default API-token mode supports existing private installs.

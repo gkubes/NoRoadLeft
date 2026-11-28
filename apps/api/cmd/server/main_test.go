@@ -12,7 +12,7 @@ import (
 )
 
 func TestSupportRoutes(t *testing.T) {
-	server := newServer()
+	server := newServer(staticBearer("test-token"))
 	for _, test := range []struct {
 		path       string
 		wantStatus int
@@ -50,7 +50,7 @@ func v1Request(t *testing.T, server http.Handler, method, path string, body *byt
 }
 
 func TestV1EndpointsRequireBearerAuthentication(t *testing.T) {
-	server := newServer()
+	server := newServer(staticBearer("test-token"))
 	recorder := httptest.NewRecorder()
 	server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/cities", nil))
 	if recorder.Code != http.StatusUnauthorized {
@@ -59,7 +59,7 @@ func TestV1EndpointsRequireBearerAuthentication(t *testing.T) {
 }
 
 func TestV1ReadEndpointsAndValidation(t *testing.T) {
-	server := newServer()
+	server := newServer(staticBearer("test-token"))
 	for _, path := range []string{
 		"/api/v1/cities",
 		"/api/v1/cities/018f72ee-4d7a-7000-8000-000000000001",
@@ -77,7 +77,7 @@ func TestV1ReadEndpointsAndValidation(t *testing.T) {
 }
 
 func TestActivityImportIsMultipartAndIdempotent(t *testing.T) {
-	server := newServer()
+	server := newServer(staticBearer("test-token"))
 	upload := func() *httptest.ResponseRecorder {
 		body := &bytes.Buffer{}
 		writer := multipart.NewWriter(body)
@@ -120,7 +120,7 @@ func TestActivityImportIsMultipartAndIdempotent(t *testing.T) {
 }
 
 func TestOpenAPIV1Contract(t *testing.T) {
-	server := newServer()
+	server := newServer(staticBearer("test-token"))
 	recorder := httptest.NewRecorder()
 	server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/openapi.json", nil))
 	if recorder.Code != http.StatusOK {

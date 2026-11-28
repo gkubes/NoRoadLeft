@@ -70,6 +70,12 @@ curl http://localhost:8080/metrics
 
 Run tests from `apps/api` with `go test ./...`.
 
+### API authentication
+
+The v1 routes require a bearer token. Set `API_TOKEN` to a private value when making the API reachable from another device. The default `local-token` is for loopback development.
+
+To enable Google authentication, set both `GOOGLE_OAUTH_CLIENT_ID` to the Google OAuth web client ID used by the sign-in client and `GOOGLE_ALLOWED_SUBJECT` to the account owner's Google ID token `sub` claim. The API requires both settings at startup if either is supplied. With Google authentication enabled, send the Google OpenID Connect ID token as `Authorization: Bearer <id_token>` over HTTPS. The API verifies the signature against Google's signing keys and checks the issuer, audience, expiry, and allowed subject. Only the configured Google account can access the server's exploration data. API-token authentication is available when both Google settings are unset.
+
 ### Build and run with Docker
 
 Build the API image from the repository root:

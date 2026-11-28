@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -160,26 +159,18 @@ func sampleNeighborhood() feature {
 func sampleRoad() feature {
 	return feature{Type: "Feature", ID: "018f72ee-4d7a-7000-8000-000000000101", Geometry: geometry{Type: "LineString", Coordinates: [][]float64{{-122.320, 47.615}, {-122.319, 47.616}}}, Properties: roadProperties{RoadSegmentID: "018f72ee-4d7a-7000-8000-000000000101", Name: "Pike Street", Class: "residential", LengthM: 150, Status: "unvisited", CoveredLengthM: 0, CoveragePercent: 0}}
 }
-func requireBearer(api huma.API) func(huma.Context, func(huma.Context)) {
-	return func(ctx huma.Context, next func(huma.Context)) {
-		if !strings.HasPrefix(ctx.Header("Authorization"), "Bearer ") || len(strings.TrimPrefix(ctx.Header("Authorization"), "Bearer ")) == 0 {
-			huma.WriteErr(api, ctx, http.StatusUnauthorized, "Bearer authentication is required")
-			return
-		}
-		next(ctx)
-	}
-}
 func notFoundID(id, want string) error {
 	if id != want {
 		return huma.Error404NotFound("resource not found")
 	}
 	return nil
 }
-func registerV1(api huma.API) {
-	api.OpenAPI().Components.SecuritySchemes = map[string]*huma.SecurityScheme{"bearerAuth": {Type: "http", Scheme: "bearer", BearerFormat: "JWT", Description: "Bearer token for the current user."}}
+func registerV1(api huma.API, verify bearerVerifier) {
+	api.OpenAPI().Components.SecuritySchemes = map[string]*huma.SecurityScheme{"bearerAuth": {Type: "http", Scheme: "bearer", Description: "Google OpenID Connect ID token in Google mode, or the configured API token in API-token mode."}}
 	secure := func(op huma.Operation) huma.Operation {
 		op.Security = []map[string][]string{{"bearerAuth": {}}}
-		op.Middlewares = huma.Middlewares{requireBearer(api)}
+		op.Errors = append(op.Errors, http.StatusUnauthorized)
+		op.Middlewares = huma.Middlewares{requireBearer(api, verify)}
 		return op
 	}
 	huma.Register(api, secure(huma.Operation{OperationID: "list-cities", Method: http.MethodGet, Path: "/api/v1/cities", Summary: "List supported cities", Tags: []string{"cities"}}), func(context.Context, *struct{}) (*listCitiesResponse, error) {
