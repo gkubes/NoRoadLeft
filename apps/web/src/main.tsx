@@ -5,6 +5,7 @@ import { deleteAccount, errorMessage, importWalk, neighborhoodsIn, seattleId, ty
 import { Application, type ActivitySummary, type Destination } from "./Application";
 import { neighborhoodAt, roadColors, StreetMap, type MapView } from "./StreetMap";
 import { HowItWorksPage, LandingPage, PrivacyPage } from "./PublicPages";
+import { takeGarminResult } from "./GarminLink";
 import "./styles.css";
 
 type Session = { token: string; cityId: string; areas: Neighborhood[] };
@@ -166,11 +167,13 @@ function WalkMap({
   </>;
 }
 
+const garminResult = takeGarminResult();
+
 function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [destination, setDestination] = useState<Destination>("map");
   const [activities, setActivities] = useState<ActivitySummary[]>([]);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(garminResult);
   const pending = useRef<AbortController | null>(null);
   const accessTitle = useRef<HTMLHeadingElement>(null);
   const disconnected = useRef(false);
@@ -231,6 +234,7 @@ function App() {
     onNavigate={setDestination}
     onDisconnect={disconnect}
     onDeleteAccount={removeAccount}
+    token={session.token}
     areas={session.areas}
     activities={activities}
     map={<WalkMap key="connected" session={session} onAreasChange={updateAreas} onImport={addActivity} />}

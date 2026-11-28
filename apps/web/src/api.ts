@@ -81,3 +81,15 @@ export async function deleteAccount(token: string, signal: AbortSignal) {
     throw new Error(error?.detail || `Account deletion failed (${response.status}).`);
   }
 }
+
+export function garminStatus(token: string, signal: AbortSignal) {
+  return request<{ available: boolean; linked: boolean }>(token, "/garmin", { signal });
+}
+
+export function startGarminLink(token: string, signal: AbortSignal) {
+  return request<{ url: string }>(token, "/garmin", { method: "POST", signal });
+}
+
+export function disconnectGarmin(token: string, signal: AbortSignal) {
+  return request<{ available: boolean; linked: boolean }>(token, "/garmin", { method: "DELETE", signal });
+}

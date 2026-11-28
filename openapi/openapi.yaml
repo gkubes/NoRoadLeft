@@ -211,6 +211,40 @@ components:
         - roadDataRevision
         - boundaryDataRevision
       type: object
+    GarminBeginBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/GarminBeginBody.json
+          format: uri
+          readOnly: true
+          type: string
+        url:
+          format: uri
+          type: string
+      required:
+        - url
+      type: object
+    GarminStatusBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/GarminStatusBody.json
+          format: uri
+          readOnly: true
+          type: string
+        available:
+          type: boolean
+        linked:
+          type: boolean
+      required:
+        - available
+        - linked
+      type: object
     Get-neighborhoodResponse:
       additionalProperties: false
       properties:
@@ -549,6 +583,11 @@ components:
       description: Google OpenID Connect ID token.
       scheme: bearer
       type: http
+    garminCallbackCookie:
+      description: Single-use browser binding issued when Garmin linking starts.
+      in: cookie
+      name: __Host-nrl_garmin
+      type: apiKey
 info:
   title: NoRoadLeft API
   version: 0.1.0
@@ -1019,6 +1058,215 @@ paths:
       summary: List neighborhood boundaries and progress
       tags:
         - neighborhoods
+  /api/v1/garmin:
+    delete:
+      operationId: delete-garmin-link
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GarminStatusBody"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Gateway
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - bearerAuth: []
+      summary: Disconnect the linked Garmin account
+    get:
+      operationId: get-garmin-link
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GarminStatusBody"
+          description: OK
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - bearerAuth: []
+      summary: Get Garmin account linking status
+    post:
+      operationId: start-garmin-link
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GarminBeginBody"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - bearerAuth: []
+      summary: Start Garmin authorization
+  /api/v1/garmin/callback:
+    get:
+      description: The browser cookie must match the single-use state. Garmin returns exactly one of code or error.
+      operationId: finish-garmin-link
+      parameters:
+        - description: Single-use OAuth state issued when linking began
+          explode: false
+          in: query
+          name: state
+          required: true
+          schema:
+            description: Single-use OAuth state issued when linking began
+            maxLength: 26
+            minLength: 26
+            pattern: ^[A-Z2-7]+$
+            type: string
+        - description: Authorization code returned by Garmin
+          explode: false
+          in: query
+          name: code
+          schema:
+            description: Authorization code returned by Garmin
+            maxLength: 2048
+            minLength: 1
+            type: string
+        - description: OAuth error returned by Garmin
+          explode: false
+          in: query
+          name: error
+          schema:
+            description: OAuth error returned by Garmin
+            maxLength: 128
+            minLength: 1
+            type: string
+        - description: Browser binding issued when linking began
+          in: cookie
+          name: __Host-nrl_garmin
+          required: true
+          schema:
+            description: Browser binding issued when linking began
+            maxLength: 26
+            minLength: 26
+            pattern: ^[A-Z2-7]+$
+            type: string
+      responses:
+        "303":
+          description: See Other
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Location:
+              schema:
+                type: string
+            Referrer-Policy:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - garminCallbackCookie: []
+      summary: Complete Garmin authorization
   /api/v1/neighborhoods/{neighborhoodId}:
     get:
       operationId: get-neighborhood

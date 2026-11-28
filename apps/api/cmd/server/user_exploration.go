@@ -15,12 +15,11 @@ import (
 )
 
 type userExploration struct {
-	mu          sync.Mutex
-	path        string
-	states      map[userID]*apiState
-	deletions   userDeletionQueue
-	garminOwner userID
-	stopGarmin  context.CancelFunc
+	mu        sync.Mutex
+	path      string
+	states    map[userID]*apiState
+	deletions userDeletionQueue
+	garmin    *garminLinker
 }
 
 func newUserExploration(path string) *userExploration {
@@ -103,9 +102,6 @@ func (store *userExploration) requestDeletion(ctx context.Context, user userID) 
 	defer cancel()
 	if err := store.deletions.request(ctx, user); err != nil {
 		return huma.Error503ServiceUnavailable("Cannot record account deletion")
-	}
-	if user == store.garminOwner && store.stopGarmin != nil {
-		store.stopGarmin()
 	}
 	return nil
 }

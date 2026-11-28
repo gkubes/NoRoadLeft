@@ -1,3 +1,4 @@
+import { GarminLink } from "./GarminLink";
 import { useMemo, useState, type ReactNode } from "react";
 import type { Neighborhood } from "./api";
 
@@ -152,7 +153,7 @@ function PlanWorkspace() {
   </section>;
 }
 
-function SettingsWorkspace({ onDeleteAccount }: { onDeleteAccount: () => Promise<void> }) {
+function SettingsWorkspace({ token, onDeleteAccount }: { token: string; onDeleteAccount: () => Promise<void> }) {
   const [status, setStatus] = useState("");
   const [deleting, setDeleting] = useState(false);
   async function removeAccount() {
@@ -165,7 +166,7 @@ function SettingsWorkspace({ onDeleteAccount }: { onDeleteAccount: () => Promise
     <div className="settings-intro"><p className="workspace-kicker">Account / data control</p><h2>Connected accounts</h2><p>Control authentication, activity sources, and private location data.</p></div>
     <div className="connection-list">
       <article><div className="connection-icon google">G</div><div><h3>Google</h3><p>Connected for sign-in and account identity</p></div><span>Connected</span></article>
-      <article><div className="connection-icon">GC</div><div><h3>Garmin Connect</h3><p>Automatic import is configured on the server</p></div><span>Server managed</span></article>
+      <GarminLink token={token} />
       <article><div className="connection-icon">GPX</div><div><h3>GPX file import</h3><p>Upload activity files from the Map workspace</p></div><span>Available</span></article>
     </div>
     <div className="settings-links">
@@ -182,6 +183,7 @@ export function Application({
   onNavigate,
   onDisconnect,
   onDeleteAccount,
+  token,
   areas,
   activities,
   map,
@@ -190,6 +192,7 @@ export function Application({
   onNavigate: (next: Destination) => void;
   onDisconnect: () => void;
   onDeleteAccount: () => Promise<void>;
+  token: string;
   areas: Neighborhood[];
   activities: ActivitySummary[];
   map: ReactNode;
@@ -198,7 +201,7 @@ export function Application({
   if (destination === "activities") workspace = <ActivitiesWorkspace activities={activities} />;
   if (destination === "progress") workspace = <ProgressWorkspace areas={areas} />;
   if (destination === "plan") workspace = <PlanWorkspace />;
-  if (destination === "settings") workspace = <SettingsWorkspace onDeleteAccount={onDeleteAccount} />;
+  if (destination === "settings") workspace = <SettingsWorkspace token={token} onDeleteAccount={onDeleteAccount} />;
   return <div className="application-shell">
     <AppNavigation active={destination} onNavigate={onNavigate} />
     <div className="application-main">

@@ -218,6 +218,7 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 		}
 		return op
 	}
+	registerGarmin(api, store, secure)
 	huma.Register(api, secure(huma.Operation{
 		OperationID: "delete-account", Method: http.MethodDelete, Path: "/api/v1/account",
 		Summary: "Unenroll and delete the authenticated account", Tags: []string{"account"},

@@ -111,17 +111,21 @@ curl -X DELETE -H "Authorization: Bearer ${GOOGLE_ID_TOKEN}" \
   http://localhost:8080/api/v1/account
 ```
 
-A `202 Accepted` response means that the caller is unenrolled and cleanup is queued in PostgreSQL. Subsequent application requests using that Google account return `403 Forbidden`. Repeating the deletion request returns `202`. The background worker removes saved activity imports and road coverage, stops further writes from in-flight imports, and retries failed cleanup across restarts. If the account is the configured Garmin owner, the server stops syncing it. A minimal, hashed account identifier remains in PostgreSQL to prevent a later Google sign-in from recreating the account. The endpoint covers live API storage. Browser storage, third-party accounts, and backups have their own retention.
+A `202 Accepted` response means that the caller is unenrolled and cleanup is queued in PostgreSQL. Subsequent application requests using that Google account return `403 Forbidden`. Repeating the deletion request returns `202`. The background worker removes saved activity imports and road coverage, stops further writes from in-flight imports, and retries failed cleanup across restarts. Cleanup also disconnects a linked Garmin account. A minimal, hashed account identifier remains in PostgreSQL to prevent a later Google sign-in from recreating the account. The endpoint covers live API storage. Browser storage, third-party accounts, and backups have their own retention.
 
-### Garmin Connect automatic walk import
+### Garmin Connect account linking
 
-1. Sign in to Garmin Connect Web and create a [Garmin Personal API key](https://developer.garmin.com/gc-developer-program/personal/personal-api/).
-2. Set `GARMIN_PERSONAL_API_KEY` in the API server's environment using your local secret store or hosting provider's secret settings. Set `EXPLORATION_FILE` to a writable path on persistent storage. Set `GARMIN_OWNER_SUBJECT` to the Google account’s `sub` claim. That account receives the Garmin imports.
-3. Restart the API server and sync a GPS walk from your Garmin device to Garmin Connect. The API logs a count when it saves new imports and reports sync errors without logging credentials or GPS tracks.
+Register NoRoadLeft in the [Garmin Connect Developer Program](https://developer.garmin.com/gc-developer-program/) with the Activity API enabled. Configure these backend environment variables or set Helm’s `garmin.existingSecret` and `garmin.redirectURI`.
 
-The server checks the configured Garmin account's latest 100 activities at startup and every 15 minutes, including walking, speed walking, and hiking activities with a usable GPS track. Garmin activity IDs prevent repeat imports across restarts. Coverage is merged with your existing exploration progress. Garmin sync keeps original activity files in memory and saves the same matched street data as a manual import. The FIT decoder is provided by [FIT SDK for Go](https://github.com/muktihari/fit) under the BSD 3-Clause License.
+| Variable | Value |
+| --- | --- |
+| `GARMIN_CLIENT_ID` | Garmin application's client ID |
+| `GARMIN_CLIENT_SECRET` | Garmin application's client secret |
+| `GARMIN_REDIRECT_URI` | Exact registered HTTPS redirect URI, for example `https://noroadleft.com/api/v1/garmin/callback` |
 
-To disconnect, remove `GARMIN_PERSONAL_API_KEY` from the server environment and restart. You can also revoke the key in Garmin Connect Web. Previously imported walks stay in your exploration file.
+Sign in to NoRoadLeft, choose **Connect Garmin**, and give activity-sharing consent on Garmin Connect. The browser returns to NoRoadLeft, where you can sign in again and see the link. **Disconnect Garmin** revokes the registration on Garmin Connect. Account deletion also queues Garmin disconnection. Previously imported walks stay in exploration storage when you disconnect.
+
+Garmin tokens are encrypted in PostgreSQL using the application client secret. Keep the same secret across replicas and restarts. Before rotating it, disconnect existing registrations or migrate their encrypted tokens. This release supports linking and disconnection. Automatic activity delivery requires a separate Activity API webhook integration. You can still import walks with a GPX file.
 
 ### Regenerate the OpenAPI contract
 

@@ -79,9 +79,6 @@ func TestAccountDeletionUnenrollsAndPurgesOnlyTheCaller(t *testing.T) {
 		}
 	}
 
-	garminCtx, stopGarmin := context.WithCancel(t.Context())
-	defer stopGarmin()
-	store.garminOwner, store.stopGarmin = alice, stopGarmin
 	request(http.MethodDelete, "/api/v1/account", "", http.StatusUnauthorized)
 	request(http.MethodDelete, "/api/v1/account", "invalid", http.StatusUnauthorized)
 	if len(queue) != 0 {
@@ -91,8 +88,8 @@ func TestAccountDeletionUnenrollsAndPurgesOnlyTheCaller(t *testing.T) {
 	request(http.MethodDelete, "/api/v1/account", "alice", http.StatusAccepted)
 	request(http.MethodGet, "/api/v1/cities", "alice", http.StatusForbidden)
 	request(http.MethodGet, "/api/v1/cities", "bob", http.StatusOK)
-	if !queue[alice] || garminCtx.Err() == nil {
-		t.Fatal("deletion did not queue cleanup and cancel Garmin sync")
+	if !queue[alice] {
+		t.Fatal("deletion did not queue cleanup")
 	}
 	if _, err := os.Stat(aliceState.path); err != nil {
 		t.Fatalf("request performed synchronous cleanup: %v", err)

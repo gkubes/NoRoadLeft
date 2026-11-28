@@ -144,6 +144,15 @@ func (store *userExploration) processUserDeletions(ctx context.Context) error {
 			cleanupErr = errors.New("cannot purge user exploration data")
 			continue
 		}
+		if store.garmin != nil {
+			garminCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
+			err := store.garmin.disconnect(garminCtx, user)
+			cancel()
+			if err != nil {
+				cleanupErr = errors.New("cannot disconnect Garmin account")
+				continue
+			}
+		}
 		queryCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		err := store.deletions.complete(queryCtx, user)
 		cancel()

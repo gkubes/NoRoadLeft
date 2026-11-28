@@ -55,12 +55,18 @@ spec:
                 secretKeyRef:
                   name: {{ . | quote }}
                   key: GOOGLE_OAUTH_CLIENT_ID
-            - name: GARMIN_OWNER_SUBJECT
+            {{- end }}
+            {{- with .Values.garmin.existingSecret }}
+            {{- $secret := . }}
+            {{- range list "GARMIN_CLIENT_ID" "GARMIN_CLIENT_SECRET" }}
+            - name: {{ . }}
               valueFrom:
                 secretKeyRef:
-                  name: {{ . | quote }}
-                  key: GARMIN_OWNER_SUBJECT
-                  optional: true
+                  name: {{ $secret | quote }}
+                  key: {{ . }}
+            {{- end }}
+            - name: GARMIN_REDIRECT_URI
+              value: {{ required "garmin.redirectURI is required when garmin.existingSecret is set" $.Values.garmin.redirectURI | quote }}
             {{- end }}
             - name: DATABASE_HOST
               value: {{ printf "%s-rw" (include "noroadleft.databaseClusterName" .) | quote }}

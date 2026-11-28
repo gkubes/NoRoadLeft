@@ -41,6 +41,8 @@ Kubernetes: `>=1.29.0-0`
 | database.resources.requests.memory | string | `"512Mi"` | Memory requested by the PostgreSQL instance. |
 | database.storage.size | string | `"10Gi"` | Persistent volume size for PostgreSQL data. |
 | database.storage.storageClass | string | `""` | StorageClass for PostgreSQL data. Empty uses the cluster default. |
+| garmin.existingSecret | string | `""` | Existing Secret containing GARMIN_CLIENT_ID and GARMIN_CLIENT_SECRET. Empty disables Garmin account linking. |
+| garmin.redirectURI | string | `""` | Registered HTTPS Garmin OAuth callback URL. Required when garmin.existingSecret is set. |
 | gateway.annotations | object | `{}` | Annotations added to the HTTPRoute. |
 | gateway.enabled | bool | `false` | Create an HTTPRoute attached to an externally managed Gateway. |
 | gateway.hostnames | list | `[]` | Hostnames accepted by the HTTPRoute. Required when enabled. |
@@ -48,7 +50,7 @@ Kubernetes: `>=1.29.0-0`
 | gateway.path | string | `"/"` | Path prefix matched by the HTTPRoute. |
 | global.image.registry | string | `"ghcr.io"` | Container registry for the NoRoadLeft API image. |
 | global.imagePullSecrets | list | `[]` | Image pull Secrets used by the NoRoadLeft API Pod. |
-| googleAuth.existingSecret | string | `"noroadleft-google-oauth"` | Existing Secret containing required GOOGLE_OAUTH_CLIENT_ID and optional GARMIN_OWNER_SUBJECT. |
+| googleAuth.existingSecret | string | `"noroadleft-google-oauth"` | Existing Secret containing required GOOGLE_OAUTH_CLIENT_ID. |
 | image.pullPolicy | string | `"Always"` | Kubernetes image pull policy. |
 | image.repository | string | `"replace-me/noroadleft"` | OCI repository path, without the registry. Replace the placeholder with your GHCR namespace. |
 | image.tag | string | `""` | Immutable image tag, or a digest beginning with `@sha256:`. Never use `latest`. |

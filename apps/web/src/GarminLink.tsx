@@ -1,0 +1,68 @@
+import { useEffect, useRef, useState } from "react";
+import { errorMessage, garminStatus, startGarminLink, disconnectGarmin } from "./api";
+
+export function GarminLink({ token }: { token: string }) {
+  const [status, setStatus] = useState<{ available: boolean; linked: boolean }>();
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void garminStatus(token, controller.signal)
+      .then((result) => { if (!controller.signal.aborted) setStatus(result); })
+      .catch((error) => { if (!controller.signal.aborted) setNotice(errorMessage(error)); });
+    return () => {
+      controller.abort();
+      pending.current?.abort();
+    };
+  }, [token]);
+
+  async function changeLink() {
+    if (!status?.available || busy) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setNotice("");
+    try {
+      if (status.linked) {
+        setStatus(await disconnectGarmin(token, controller.signal));
+      } else {
+        const { url } = await startGarminLink(token, controller.signal);
+        if (!controller.signal.aborted) window.location.assign(url);
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) setNotice(errorMessage(error));
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  return <article>
+    <div className="connection-icon">GC</div>
+    <div>
+      <h3>Garmin Connect</h3>
+      <p>{status ? (status.linked ? "Connected" : status.available ? "Link your Garmin account" : "Account linking unavailable") : notice ? "Cannot check connection" : "Checking connection…"}</p>
+      {notice && <p role="status">{notice}</p>}
+    </div>
+    {status?.available && <button className="button secondary garmin-link-action" type="button" disabled={busy}
+      onClick={() => void changeLink()}>{status.linked ? "Disconnect Garmin" : "Connect Garmin"}</button>}
+  </article>;
+}
+
+const results = new Map([
+  ["linked", "Garmin is connected. Sign in to return to your map."],
+  ["canceled", "Garmin linking was canceled."],
+  ["permission", "To link Garmin, allow activity sharing on the Garmin consent screen."],
+  ["conflict", "A Garmin account is already linked. Disconnect the existing link before trying again."],
+  ["failed", "Couldn’t connect Garmin. Sign in and try again."],
+]);
+
+export function takeGarminResult() {
+  const url = new URL(window.location.href);
+  const result = url.searchParams.get("garmin");
+  if (!result) return "";
+  url.searchParams.delete("garmin");
+  window.history.replaceState(null, "", url);
+  return results.get(result) ?? "";
+}

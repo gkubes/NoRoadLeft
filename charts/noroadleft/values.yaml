@@ -25,8 +25,14 @@ web:
     tag: ""
 
 googleAuth:
-  # -- Existing Secret containing required GOOGLE_OAUTH_CLIENT_ID and optional GARMIN_OWNER_SUBJECT.
+  # -- Existing Secret containing required GOOGLE_OAUTH_CLIENT_ID.
   existingSecret: noroadleft-google-oauth
+
+garmin:
+  # -- Existing Secret containing GARMIN_CLIENT_ID and GARMIN_CLIENT_SECRET. Empty disables Garmin account linking.
+  existingSecret: ""
+  # -- Registered HTTPS Garmin OAuth callback URL. Required when garmin.existingSecret is set.
+  redirectURI: ""
 
 # -- Additional image pull Secrets for the NoRoadLeft API Pod.
 imagePullSecrets: []

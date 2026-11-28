@@ -29,6 +29,11 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
     `,
   }));
 
+  let garminLinked = false;
+  await page.route("https://connect.garmin.com/oauth2Confirm", (route) => {
+    garminLinked = true;
+    return route.fulfill({ status: 303, headers: { location: "http://127.0.0.1:15173/?garmin=linked" } });
+  });
   let imported = false;
   let roadPages = 0;
   let accountDeletes = 0;
@@ -37,6 +42,12 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
     expect(request.headers().authorization).toBe("Bearer test-token");
     const url = new URL(request.url());
     switch (url.pathname) {
+      case "/api/v1/garmin":
+        if (request.method() === "POST") {
+          return route.fulfill({ json: { url: "https://connect.garmin.com/oauth2Confirm" } });
+        }
+        if (request.method() === "DELETE") garminLinked = false;
+        return route.fulfill({ json: { available: true, linked: garminLinked } });
       case "/api/v1/cities":
         return route.fulfill({ json: { items: [{ slug: "seattle-wa", id: "seattle" }] } });
       case "/api/v1/cities/seattle/neighborhoods":
@@ -113,6 +124,13 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   await expect(page.getByText("Garmin Connect")).toBeVisible();
+
+  await page.getByRole("button", { name: "Connect Garmin", exact: true }).click();
+  await expect(page.getByText("Garmin is connected. Sign in to return to your map.")).toBeVisible();
+  await page.getByRole("button", { name: "Sign in with Google" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Disconnect Garmin" }).click();
+  await expect(page.getByRole("button", { name: "Connect Garmin", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Map" }).click();
   await expect(page.getByLabel("Seattle neighborhood")).toBeVisible();
