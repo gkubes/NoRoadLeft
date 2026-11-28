@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import L from "leaflet";
 import type { FeatureCollection, Position } from "geojson";
 import { errorMessage, roadPage, type Neighborhood, type Road, type RoadStatus } from "./api";
+import { formatPercent } from "./LiveViewControls";
 import "leaflet/dist/leaflet.css";
 
 export const roadColors: Record<RoadStatus, string> = {
@@ -33,7 +34,8 @@ function createMap(container: HTMLDivElement) {
   }).addTo(map);
   map.createPane("location").style.zIndex = "420";
   const location = L.layerGroup().addTo(map);
-  return { map, boundaries, roads, location };
+  const progressPins = L.layerGroup().addTo(map);
+  return { map, boundaries, roads, location, progressPins };
 }
 
 type Props = {
@@ -80,6 +82,33 @@ export function StreetMap({ token, areas, view, location, onSelect, onStatus }: 
       ? { color: "#567e62", weight: 2, fillColor: "#f5f3e4", fillOpacity: .92, dashArray: "6 4" }
       : { color: "#97b2a8", weight: 1, fillColor: "#e5ece6", fillOpacity: .85, dashArray: undefined });
   }, [areas, selectedId]);
+
+  useEffect(() => {
+    const { boundaries, progressPins } = layers.current!;
+    progressPins.clearLayers();
+    const area = areas.find(({ id }) => id === selectedId);
+    const polygon = boundaries.getLayers().find(
+      (layer) => layer instanceof L.Polygon && layer.feature?.id === selectedId,
+    );
+    if (!area || !(polygon instanceof L.Polygon) || !polygon.getBounds().isValid()) return;
+
+    const percent = formatPercent(area.properties.completionPercent);
+    const bubble = document.createElement("span");
+    bubble.className = "neighborhood-progress-bubble";
+    bubble.textContent = percent;
+    bubble.setAttribute("role", "img");
+    bubble.setAttribute("aria-label", `${area.properties.name}: ${percent} complete`);
+    L.marker(polygon.getCenter(), {
+      interactive: false,
+      keyboard: false,
+      icon: L.divIcon({
+        className: "neighborhood-progress-pin",
+        html: bubble,
+        iconSize: [112, 72],
+        iconAnchor: [56, 72],
+      }),
+    }).addTo(progressPins);
+  }, [areas, selectedId, onSelect]);
 
   useEffect(() => {
     if (!view) return;

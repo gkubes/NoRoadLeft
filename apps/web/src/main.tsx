@@ -5,17 +5,12 @@ import type { LatLngTuple } from "leaflet";
 import { deleteAccount, errorMessage, importWalk, neighborhoodsIn, seattleId, type Neighborhood, type RoadStatus } from "./api";
 import { Application, type ActivitySummary, type Destination } from "./Application";
 import { neighborhoodAt, roadColors, StreetMap, type MapView } from "./StreetMap";
+import { formatPercent, LocationTargetButton } from "./LiveViewControls";
 import { HowItWorksPage, LandingPage, PrivacyPage } from "./PublicPages";
 import { takeGarminResult } from "./GarminLink";
 import "./styles.css";
 
 type Session = { token: string; cityId: string; areas: Neighborhood[] };
-
-function formatPercent(value: number) {
-  if (value > 0 && value < 0.01) return "<0.01%";
-  if (value < 100 && value >= 99.995) return ">99.99%";
-  return `${Number(value.toFixed(2))}%`;
-}
 
 const miles = (meters: number) => (meters / 1609.344).toFixed(2);
 
@@ -50,6 +45,7 @@ function WalkMap({
   });
   const [location, setLocation] = useState<LatLngTuple | null>(null);
   const [locating, setLocating] = useState(false);
+  const [locationNotice, setLocationNotice] = useState("");
   const [notice, setNotice] = useState("");
   const [roadNotice, setRoadNotice] = useState("");
   const [importing, setImporting] = useState(false);
@@ -61,6 +57,7 @@ function WalkMap({
   );
   const selectArea = useCallback((id: string) => {
     setNotice("");
+    setLocationNotice("");
     setView({ id });
   }, []);
 
@@ -72,12 +69,12 @@ function WalkMap({
 
   function locate() {
     if (!navigator.geolocation || !window.isSecureContext) {
-      setNotice("Location requires HTTPS or localhost. You can choose a neighborhood above.");
+      setLocationNotice("Location requires HTTPS or localhost.");
       return;
     }
     const signal = lifecycle.current!.signal;
     setLocating(true);
-    setNotice("Finding your location…");
+    setLocationNotice("Finding your location…");
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       if (signal.aborted) return;
       setLocating(false);
@@ -85,17 +82,17 @@ function WalkMap({
       const area = neighborhoodAt(areas ?? [], latitude, longitude);
       if (!area) {
         setLocation(null);
-        setNotice("Your location is outside the supported Seattle neighborhoods.");
+        setLocationNotice("Your location is outside the supported Seattle neighborhoods.");
         return;
       }
       const center: LatLngTuple = [latitude, longitude];
       setLocation(center);
       setView({ id: area.id, center });
-      setNotice("");
+      setLocationNotice("");
     }, () => {
       if (signal.aborted) return;
       setLocating(false);
-      setNotice("Location unavailable. Try again or choose a neighborhood.");
+      setLocationNotice("Location unavailable. Try again or choose a neighborhood.");
     }, { timeout: 12000, maximumAge: 30000 });
   }
 
@@ -150,7 +147,6 @@ function WalkMap({
         {sortedAreas?.map((area) => <option key={area.id} value={area.id}>{area.properties.name}</option>)}
       </select>
       <Progress area={areas?.find((area) => area.id === view?.id)} />
-      <button className="button secondary" disabled={!session || locating} onClick={locate}>My location</button>
       <button className="button primary" disabled={!session || importing} onClick={() => fileInput.current?.click()}>
         Import a GPX walk
       </button>
@@ -161,6 +157,10 @@ function WalkMap({
     {session && areas && <section className="map-panel" aria-label="Seattle street map">
       <StreetMap token={session.token} areas={areas} view={view} location={location}
         onSelect={selectArea} onStatus={setRoadNotice} />
+      <div className="live-location-control">
+        <p className="live-location-notice" role="status">{locationNotice}</p>
+        <LocationTargetButton locating={locating} onLocate={locate} />
+      </div>
       <ul className="legend" aria-label="Street status">
         {roadStatuses.map((status) => <li key={status}><i style={{ background: roadColors[status] }} />{status}</li>)}
       </ul>

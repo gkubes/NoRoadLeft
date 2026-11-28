@@ -94,18 +94,22 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
   await page.goto("/");
   await page.getByRole("button", { name: "Sign in with Google" }).click();
   await expect(page.getByLabel("Seattle neighborhood")).toHaveValue("capitol-hill");
-  await expect(page.getByText("25%", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Completion" })).toContainText("25%");
+  await expect(page.getByRole("img", { name: "Capitol Hill: 25% complete" })).toBeVisible();
   await expect.poll(() => roadPages).toBe(2);
   await expect(page.locator(".leaflet-roads-pane canvas")).toBeVisible();
 
-  await page.getByRole("button", { name: "My location" }).click();
+  const locationButton = page.getByRole("region", { name: "Seattle street map" })
+    .getByRole("button", { name: "My location" });
+  await locationButton.click();
   await expect(page.locator(".leaflet-location-pane canvas")).toBeVisible();
 
   await page.locator('input[type="file"]').setInputFiles({
     name: "walk.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from("<gpx/>"),
   });
   await expect(page.getByText("Walk imported. Progress updated.")).toBeVisible();
-  await expect(page.getByText("50%", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Completion" })).toContainText("50%");
+  await expect(page.getByRole("img", { name: "Capitol Hill: 50% complete" })).toBeVisible();
   await expect.poll(() => roadPages).toBe(4);
 
   await page.getByRole("button", { name: "Activities" }).click();
