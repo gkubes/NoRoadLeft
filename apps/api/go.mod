@@ -5,7 +5,7 @@ go 1.25.0
 require (
 	github.com/coreos/go-oidc/v3 v3.17.0
 	github.com/danielgtaylor/huma/v2 v2.30.0
-	github.com/go-jose/go-jose/v4 v4.1.3
+	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/labstack/echo-prometheus v0.0.1
 	github.com/labstack/echo/v5 v5.0.4
 	github.com/muktihari/fit v0.25.0
