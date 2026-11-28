@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { errorMessage, garminStatus, startGarminLink, disconnectGarmin } from "./api";
 
-export function GarminLink({ token, returnNotice }: { token: string; returnNotice: string }) {
+export function GarminLink({ returnNotice }: { returnNotice: string }) {
   const [status, setStatus] = useState<{ available: boolean; linked: boolean }>();
   const [notice, setNotice] = useState(returnNotice);
   const [busy, setBusy] = useState(false);
@@ -9,14 +9,14 @@ export function GarminLink({ token, returnNotice }: { token: string; returnNotic
 
   useEffect(() => {
     const controller = new AbortController();
-    void garminStatus(token, controller.signal)
+    void garminStatus(controller.signal)
       .then((result) => { if (!controller.signal.aborted) setStatus(result); })
       .catch((error) => { if (!controller.signal.aborted) setNotice(errorMessage(error)); });
     return () => {
       controller.abort();
       pending.current?.abort();
     };
-  }, [token]);
+  }, []);
 
   async function changeLink() {
     if (!status?.available || busy) return;
@@ -26,9 +26,9 @@ export function GarminLink({ token, returnNotice }: { token: string; returnNotic
     setNotice("");
     try {
       if (status.linked) {
-        setStatus(await disconnectGarmin(token, controller.signal));
+        setStatus(await disconnectGarmin(controller.signal));
       } else {
-        const { url } = await startGarminLink(token, controller.signal);
+        const { url } = await startGarminLink(controller.signal);
         if (!controller.signal.aborted) window.location.assign(url);
       }
     } catch (error) {

@@ -81,6 +81,7 @@ func main() {
 	}
 	defer deletions.db.Close()
 	store.deletions = deletions
+	store.sessions = postgresBrowserSessions{db: deletions.db}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	startup, cancelStartup = context.WithTimeout(ctx, 10*time.Second)

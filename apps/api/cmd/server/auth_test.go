@@ -117,11 +117,17 @@ func TestV1BearerSecuritySchema(t *testing.T) {
 				}
 				continue
 			}
-			if len(op.Security) != 1 || op.Responses["401"] == nil {
+			if op.OperationID == "delete-browser-session" {
+				continue
+			}
+			if len(op.Security) == 0 || op.Responses["401"] == nil {
 				t.Fatalf("%s %s is missing required authentication", op.Method, path)
 			}
 			if _, ok := op.Security[0]["bearerAuth"]; !ok {
 				t.Fatalf("%s %s is missing the bearer scheme", op.Method, path)
+			}
+			if op.OperationID != "create-browser-session" && (len(op.Security) != 2 || op.Security[1]["browserSession"] == nil) {
+				t.Fatalf("%s %s is missing the browser session scheme", op.Method, path)
 			}
 		}
 	}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 type testUserDeletionQueue map[userID]bool // true while cleanup is pending
@@ -123,7 +125,7 @@ func TestAccountDeletionUnenrollsAndPurgesOnlyTheCaller(t *testing.T) {
 	}
 
 	op := api.OpenAPI().Paths["/api/v1/account"].Delete
-	if op.RequestBody != nil || len(op.Security) != 1 || op.Security[0]["bearerAuth"] == nil ||
+	if op.RequestBody != nil || len(op.Security) != 2 || op.Security[0]["bearerAuth"] == nil || op.Security[1]["browserSession"] == nil ||
 		op.Responses["202"] == nil || op.Responses["401"] == nil || op.Responses["503"] == nil {
 		t.Fatalf("unexpected deletion OpenAPI operation: %+v", op)
 	}
@@ -163,6 +165,11 @@ func TestPostgresDeletionSurvivesReconnection(t *testing.T) {
 	}
 	defer queue.db.Close()
 	user := identityUser("deletion-test", t.TempDir())
+	hash := sha256.Sum256([]byte(user))
+	sessions := postgresBrowserSessions{db: queue.db}
+	if err := sessions.create(ctx, user, [32]byte{}, hash, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
 		// The test uses a unique synthetic account in the test database.
 		cleanup, err := openUserDeletions(context.Background(), dsn)
@@ -171,6 +178,9 @@ func TestPostgresDeletionSurvivesReconnection(t *testing.T) {
 			return
 		}
 		defer cleanup.db.Close()
+		if _, err := cleanup.db.Exec("DELETE FROM browser_sessions WHERE user_id = $1", user); err != nil {
+			t.Error(err)
+		}
 		if _, err := cleanup.db.Exec("DELETE FROM pending_user_deletes WHERE user_id = $1", user); err != nil {
 			t.Error(err)
 		}
@@ -187,12 +197,22 @@ func TestPostgresDeletionSurvivesReconnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.db.Close()
+	sessions = postgresBrowserSessions{db: reopened.db}
+	if authenticated, err := sessions.find(ctx, hash); err != nil || authenticated != user {
+		t.Fatalf("browser session was lost after reconnecting: %v", err)
+	}
 	pending, err := reopened.pending(ctx)
 	if err != nil || !slices.Contains(pending, user) {
 		t.Fatalf("request was lost after reconnecting: %v", err)
 	}
 	if err := reopened.complete(ctx, user); err != nil {
 		t.Fatal(err)
+	}
+	if authenticated, err := sessions.find(ctx, hash); err != nil || authenticated != "" {
+		t.Fatalf("browser session survived account cleanup: %v", err)
+	}
+	if err := sessions.create(ctx, user, [32]byte{}, hash, time.Now().Add(time.Hour)); !errors.Is(err, errBrowserAccountDeleted) {
+		t.Fatalf("unenrolled account session creation returned %v", err)
 	}
 	if err := reopened.request(ctx, user); err != nil {
 		t.Fatal(err)

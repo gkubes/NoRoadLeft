@@ -153,7 +153,7 @@ function PlanWorkspace() {
   </section>;
 }
 
-function SettingsWorkspace({ token, garminNotice, onDeleteAccount }: { token: string; garminNotice: string; onDeleteAccount: () => Promise<void> }) {
+function SettingsWorkspace({ garminNotice, onDeleteAccount }: { garminNotice: string; onDeleteAccount: () => Promise<void> }) {
   const [status, setStatus] = useState("");
   const [deleting, setDeleting] = useState(false);
   async function removeAccount() {
@@ -165,7 +165,7 @@ function SettingsWorkspace({ token, garminNotice, onDeleteAccount }: { token: st
   return <section className="settings-workspace">
     <div className="settings-intro"><p className="workspace-kicker">Connections</p><h2>Activity connections</h2><p>Manage services that automatically add activities to No Road Left.</p></div>
     <div className="connection-list">
-      <GarminLink token={token} returnNotice={garminNotice} />
+      <GarminLink returnNotice={garminNotice} />
     </div>
     <div className="settings-links">
       <a href="/privacy"><strong>Privacy policy</strong><span>See how your location and activity data is handled</span></a>
@@ -181,8 +181,8 @@ export function Application({
   onNavigate,
   onDisconnect,
   onDeleteAccount,
-  token,
   garminNotice,
+  sessionNotice,
   areas,
   activities,
   map,
@@ -191,8 +191,8 @@ export function Application({
   onNavigate: (next: Destination) => void;
   onDisconnect: () => void;
   onDeleteAccount: () => Promise<void>;
-  token: string;
   garminNotice: string;
+  sessionNotice: string;
   areas: Neighborhood[];
   activities: ActivitySummary[];
   map: ReactNode;
@@ -201,12 +201,15 @@ export function Application({
   if (destination === "activities") workspace = <ActivitiesWorkspace activities={activities} />;
   if (destination === "progress") workspace = <ProgressWorkspace areas={areas} />;
   if (destination === "plan") workspace = <PlanWorkspace />;
-  if (destination === "settings") workspace = <SettingsWorkspace token={token} garminNotice={garminNotice} onDeleteAccount={onDeleteAccount} />;
+  if (destination === "settings") workspace = <SettingsWorkspace garminNotice={garminNotice} onDeleteAccount={onDeleteAccount} />;
   return <div className="application-shell">
     <AppNavigation active={destination} onNavigate={onNavigate} />
     <div className="application-main">
       <WorkspaceHeader destination={destination} onDisconnect={onDisconnect} />
-      <main className={`workspace workspace-${destination}`}>{workspace}</main>
+      <main className={`workspace workspace-${destination}`}>
+        {sessionNotice && <p className="notice" role="status">{sessionNotice}</p>}
+        {workspace}
+      </main>
     </div>
   </div>;
 }

@@ -81,6 +81,8 @@ The service binds to `127.0.0.1:8080` by default and uses a bundled Seattle road
 
 The server requires PostgreSQL and `GOOGLE_OAUTH_CLIENT_ID`. Set it to the OAuth web client ID used by the sign-in client. Send the Google OpenID Connect ID token as `Authorization: Bearer <id_token>` over HTTPS. The API verifies the token and identifies the account by its verified issuer and subject. Each enrolled Google account has its own exploration data.
 
+The browser exchanges the Google ID token once at `POST /api/v1/session`. The API issues the opaque, host-only `__Host-nrl_session` cookie with `Secure`, `HttpOnly`, and `SameSite=Lax`. Sessions expire after eight hours and are revoked on sign-out. The app uses HTTPS and sends `X-NoRoadLeft-Request: browser` on cookie-authenticated writes. API clients can keep using the Google bearer token directly.
+
 Set `DATABASE_URL` to the PostgreSQL connection URL before starting the API. The API also accepts the Helm chart’s `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER`, and `DATABASE_PASSWORD` settings when `DATABASE_URL` is unset. PostgreSQL must be reachable at startup and the configured role must be able to create the `pending_user_deletes` table. For a local PostgreSQL instance without TLS, a sample URL is `postgres://localhost/noroadleft?sslmode=disable`.
 
 Back up the `<EXPLORATION_FILE>.users` directory to retain per-user progress. Run one API process per exploration path.

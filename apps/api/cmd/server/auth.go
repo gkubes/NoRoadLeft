@@ -49,21 +49,41 @@ func googleBearer(clientID string, keys oidc.KeySet) bearerVerifier {
 }
 
 func requireBearer(api huma.API, verify bearerVerifier) func(huma.Context, func(huma.Context)) {
+	return requireAuthentication(api, verify, nil)
+}
+
+func requireAuthentication(api huma.API, verify bearerVerifier, store *userExploration) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
 		request, _ := humago.Unwrap(ctx)
 		headers := request.Header.Values("Authorization")
-		if len(headers) == 1 && verify != nil {
+		var user userID
+		if len(headers) > 0 {
 			fields := strings.Fields(headers[0])
-			if len(fields) == 2 && strings.EqualFold(fields[0], "Bearer") {
-				if user := verify(ctx.Context(), fields[1]); user != "" {
-					// Keep Huma's adapter context available to the upload middleware.
-					*request = *request.WithContext(context.WithValue(request.Context(), authenticatedUserKey{}, user))
-					next(ctx)
-					return
-				}
+			if len(headers) == 1 && verify != nil && len(fields) == 2 && strings.EqualFold(fields[0], "Bearer") {
+				user = verify(ctx.Context(), fields[1])
+			}
+		} else if hash, ok := sessionHash(request); ok && store != nil && store.sessions != nil {
+			sessionCtx, cancel := context.WithTimeout(ctx.Context(), 5*time.Second)
+			var err error
+			user, err = store.sessions.find(sessionCtx, hash)
+			cancel()
+			if err != nil {
+				huma.WriteErr(api, ctx, http.StatusServiceUnavailable, "Cannot verify browser session")
+				return
+			}
+			ctx.SetHeader("Cache-Control", "private, no-store")
+			if user != "" && request.Method != http.MethodGet && request.Method != http.MethodHead && !isBrowserWrite(request) {
+				huma.WriteErr(api, ctx, http.StatusForbidden, "Browser write header is required")
+				return
 			}
 		}
-		ctx.SetHeader("WWW-Authenticate", "Bearer")
-		huma.WriteErr(api, ctx, http.StatusUnauthorized, "A valid bearer token is required")
+		if user == "" {
+			ctx.SetHeader("WWW-Authenticate", "Bearer")
+			huma.WriteErr(api, ctx, http.StatusUnauthorized, "A valid bearer token or browser session is required")
+			return
+		}
+		*request = *request.WithContext(context.WithValue(request.Context(), authenticatedUserKey{}, user))
+		withBrowserSessionHash(request)
+		next(ctx)
 	}
 }
