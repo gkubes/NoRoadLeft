@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -198,7 +200,9 @@ func TestGarminLinkPersistence(t *testing.T) {
 		return state
 	}
 	revoked := false
-	var backfills, downloads int
+	var backfills [][2]int64
+	var downloads int
+	var backfillStatus = http.StatusAccepted
 	fit := garminFIT(t, []position{{-122.33, 47.61}, {-122.33, 47.6101}})
 	g.client.Transport = garminTestTransport(func(req *http.Request) (*http.Response, error) {
 		status, body := http.StatusOK, ""
@@ -232,8 +236,13 @@ func TestGarminLinkPersistence(t *testing.T) {
 					query.Get("summaryStartTimeInSeconds") == "" || query.Get("summaryEndTimeInSeconds") == "" {
 					t.Fatal("invalid backfill request")
 				}
-				backfills++
-				status = http.StatusAccepted
+				from, fromErr := strconv.ParseInt(query.Get("summaryStartTimeInSeconds"), 10, 64)
+				to, toErr := strconv.ParseInt(query.Get("summaryEndTimeInSeconds"), 10, 64)
+				if fromErr != nil || toErr != nil || from >= to || to-from > int64(garminBackfillWindow/time.Second) {
+					t.Fatalf("invalid Garmin backfill window: %v", query)
+				}
+				backfills = append(backfills, [2]int64{from, to})
+				status = backfillStatus
 			case "/wellness-api/rest/activityFile":
 				downloads++
 				if downloads == 1 {
@@ -283,13 +292,54 @@ func TestGarminLinkPersistence(t *testing.T) {
 	if finished.Code != http.StatusSeeOther || finished.Header().Get("Location") != "/?garmin=linked" {
 		t.Fatalf("callback = %d %q: %s", finished.Code, finished.Header().Get("Location"), finished.Body)
 	}
-	if err := g.runGarminBackfill(ctx, slog.Default()); err != nil || backfills != 1 {
-		t.Fatalf("expected immediate backfill, got %d requests: %v", backfills, err)
+	if err := g.runGarminBackfill(ctx, slog.Default()); err != nil || len(backfills) != 1 {
+		t.Fatalf("expected immediate backfill, got %d requests: %v", len(backfills), err)
 	}
 	var dailyDue time.Time
 	var through int64
 	if err := g.db.QueryRowContext(ctx, "SELECT sync_due, sync_through FROM garmin_links WHERE user_id = $1", alice).Scan(&dailyDue, &through); err != nil || through == 0 || time.Until(dailyDue) < 59*time.Minute || time.Until(dailyDue) > 25*time.Hour {
 		t.Fatalf("daily sync not staggered after backfill: %v (%v)", dailyDue, err)
+	}
+	// Simulate an already-linked account upgraded from the 30-day importer.
+	if _, err := g.db.ExecContext(ctx, "UPDATE garmin_links SET history_before = NULL, history_floor = NULL, history_due = NULL WHERE user_id = $1", alice); err != nil {
+		t.Fatal(err)
+	}
+	backfillStatus = http.StatusTooManyRequests
+	if err := g.runGarminHistory(ctx, slog.Default()); err != nil || len(backfills) != 2 || backfills[1][1] != backfills[0][0] {
+		t.Fatalf("expected the next older window: %v, %v", backfills, err)
+	}
+	if err := g.runGarminHistory(ctx, slog.Default()); err != nil || len(backfills) != 2 {
+		t.Fatalf("historical request ignored retry delay: %v, %v", backfills, err)
+	}
+	if _, err := g.db.ExecContext(ctx, "UPDATE garmin_links SET history_due = now() WHERE user_id = $1", alice); err != nil {
+		t.Fatal(err)
+	}
+	backfillStatus = http.StatusConflict
+	if err := g.runGarminHistory(ctx, slog.Default()); err != nil || len(backfills) != 3 || backfills[2] != backfills[1] {
+		t.Fatalf("retry changed the requested window: %v, %v", backfills, err)
+	}
+	backfillStatus = http.StatusAccepted
+	floor := garminHistoryFloor(through)
+	for backfills[len(backfills)-1][0] > floor && len(backfills) < 70 {
+		previous := backfills[len(backfills)-1]
+		if _, err := g.db.ExecContext(ctx, "UPDATE garmin_links SET history_due = now() WHERE user_id = $1", alice); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.runGarminHistory(ctx, slog.Default()); err != nil {
+			t.Fatal(err)
+		}
+		current := backfills[len(backfills)-1]
+		if current[1] != previous[0] || current[0] < floor {
+			t.Fatalf("historical backfill skipped a window or passed its limit: %v, %v", previous, current)
+		}
+	}
+	if backfills[len(backfills)-1][0] != floor {
+		t.Fatalf("historical requests did not reach the five-year limit")
+	}
+	var historicalDue sql.NullTime
+	var unchangedThrough int64
+	if err := g.db.QueryRowContext(ctx, "SELECT history_due, sync_through FROM garmin_links WHERE user_id = $1", alice).Scan(&historicalDue, &unchangedThrough); err != nil || historicalDue.Valid || unchangedThrough != through {
+		t.Fatalf("historical backfill affected daily sync or did not finish: %v", err)
 	}
 	queueFile := func(providerUser string, id int) {
 		t.Helper()

@@ -18,7 +18,10 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
-const garminActivityPath = "/api/v1/garmin/activity-files"
+const (
+	garminActivityPath   = "/api/v1/garmin/activity-files"
+	garminBackfillWindow = 30 * 24 * time.Hour
+)
 
 var validWebhookKey = regexp.MustCompile(`^[A-Za-z0-9_-]{32,128}$`).MatchString
 
@@ -26,7 +29,12 @@ const garminSyncSchema = `
 	ALTER TABLE garmin_links
 		ADD COLUMN IF NOT EXISTS sync_due timestamptz,
 		ADD COLUMN IF NOT EXISTS sync_through bigint NOT NULL DEFAULT 0,
-		ADD COLUMN IF NOT EXISTS sync_end bigint NOT NULL DEFAULT 0;
+		ADD COLUMN IF NOT EXISTS sync_end bigint NOT NULL DEFAULT 0,
+		ADD COLUMN IF NOT EXISTS history_before bigint,
+		ADD COLUMN IF NOT EXISTS history_floor bigint,
+		ADD COLUMN IF NOT EXISTS history_due timestamptz;
+	CREATE INDEX IF NOT EXISTS garmin_links_history_due ON garmin_links (history_due)
+		WHERE history_due IS NOT NULL;
 	UPDATE garmin_links SET sync_due = now() + make_interval(secs =>
 		(hashtextextended(user_id, 0) & 2147483647) % 86400)
 	WHERE sync_due IS NULL;
@@ -134,6 +142,8 @@ func (store *userExploration) runGarminSync(ctx context.Context, logger *slog.Lo
 	if g == nil || g.webhookKey == "" {
 		return
 	}
+	// Pace historical requests independently so they leave capacity for daily sync.
+	var nextHistory time.Time
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
 	for ctx.Err() == nil {
@@ -147,6 +157,14 @@ func (store *userExploration) runGarminSync(ctx context.Context, logger *slog.Lo
 			logger.Warn("Garmin sync worker could not advance job")
 		}
 		cancel()
+		if !time.Now().Before(nextHistory) {
+			jobCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			if err := g.runGarminHistory(jobCtx, logger); err != nil && ctx.Err() == nil {
+				logger.Warn("Garmin history worker could not advance job")
+			}
+			cancel()
+			nextHistory = time.Now().Add(time.Minute)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -188,11 +206,12 @@ func (g *garminLinker) runGarminBackfill(ctx context.Context, logger *slog.Logge
 	if end == 0 {
 		end = time.Now().Unix()
 	}
+	window := int64(garminBackfillWindow / time.Second)
 	if start == 0 {
-		start = end - 30*86400
+		start = end - window
 	}
-	// A prolonged downtime can leave more history than Garmin permits per request.
-	end = min(end, start+30*86400)
+	// A prolonged downtime can leave more history than one request covers.
+	end = min(end, start+window)
 	if err := g.requestGarminBackfill(ctx, tx, user, sealed, start, end); err != nil {
 		logger.Warn("Garmin activity sync failed", "reason", err.Error())
 		_, err = tx.ExecContext(ctx, `
@@ -206,12 +225,15 @@ func (g *garminLinker) runGarminBackfill(ctx context.Context, logger *slog.Logge
 	}
 	_, err = tx.ExecContext(ctx, `
 		UPDATE garmin_links SET sync_through = $2, sync_end = 0,
+			history_before = COALESCE(history_before, LEAST($3, $2::bigint - $5::bigint)),
+			history_floor = COALESCE(history_floor, $4),
+			history_due = CASE WHEN history_before IS NULL THEN now() ELSE history_due END,
 			sync_due = CASE WHEN $2::bigint < extract(epoch from now()) - 86400 THEN now()
 			ELSE to_timestamp(extract(epoch from now()) +
 				mod(86400 + (hashtextextended(user_id, 0) & 2147483647) % 86400
 					- (floor(extract(epoch from now()))::bigint + 3600) % 86400, 86400) + 3600) END
 		WHERE user_id = $1
-	`, user, end)
+	`, user, end, start, garminHistoryFloor(end), window)
 	if err != nil {
 		return err
 	}
@@ -220,6 +242,72 @@ func (g *garminLinker) runGarminBackfill(ctx context.Context, logger *slog.Logge
 	}
 	logger.Info("Garmin activity backfill requested")
 	return nil
+}
+
+// The floor stays fixed while older windows are processed, including across restarts.
+func garminHistoryFloor(anchor int64) int64 {
+	return time.Unix(anchor, 0).UTC().AddDate(-5, 0, 0).Unix()
+}
+
+func (g *garminLinker) runGarminHistory(ctx context.Context, logger *slog.Logger) error {
+	var user userID
+	err := g.db.QueryRowContext(ctx, `
+		SELECT user_id FROM garmin_links
+		WHERE (history_due <= now() OR (history_before IS NULL AND sync_through > 0 AND sync_end = 0))
+			AND NOT EXISTS (SELECT 1 FROM pending_user_deletes WHERE user_id = garmin_links.user_id)
+		ORDER BY COALESCE(history_due, sync_due), user_id LIMIT 1
+	`).Scan(&user)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	tx, err := g.lockUser(ctx, user)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var sealed []byte
+	var end, floor sql.NullInt64
+	var recentThrough int64
+	err = tx.QueryRowContext(ctx, `
+		SELECT tokens, history_before, history_floor, sync_through FROM garmin_links WHERE user_id = $1
+			AND (history_due <= now() OR (history_before IS NULL AND sync_through > 0 AND sync_end = 0))
+			AND NOT EXISTS (SELECT 1 FROM pending_user_deletes WHERE user_id = $1)
+	`, user).Scan(&sealed, &end, &floor, &recentThrough)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	window := int64(garminBackfillWindow / time.Second)
+	before, oldest := end.Int64, floor.Int64
+	if !end.Valid {
+		// Upgraded connections have already requested at least this recent window.
+		before = recentThrough - window
+		oldest = garminHistoryFloor(recentThrough)
+	}
+	start := max(oldest, before-window)
+	next := sql.NullTime{}
+	if err := g.requestGarminBackfill(ctx, tx, user, sealed, start, before); err != nil {
+		logger.Warn("Garmin historical backfill will retry", "reason", err.Error())
+		next = sql.NullTime{Time: time.Now().Add(30 * time.Minute), Valid: true}
+	} else {
+		before = start
+		if before > oldest {
+			next = sql.NullTime{Time: time.Now().Add(time.Minute), Valid: true}
+		}
+		logger.Info("Garmin historical backfill requested", "last_window", before == oldest)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE garmin_links SET history_before = $2, history_floor = $3, history_due = $4 WHERE user_id = $1
+	`, user, before, oldest, next); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (g *garminLinker) requestGarminBackfill(ctx context.Context, tx *sql.Tx, user userID, sealed []byte, start, end int64) error {
