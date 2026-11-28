@@ -1,17 +1,8 @@
 import { GarminLink } from "./GarminLink";
-import { useMemo, useState, type ReactNode } from "react";
-import type { Neighborhood } from "./api";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { activityPage, errorMessage, type ActivitySummary, type Neighborhood } from "./api";
 
 export type Destination = "map" | "activities" | "progress" | "plan" | "settings";
-
-export type ActivitySummary = {
-  id: string;
-  name: string;
-  createdAt: string;
-  duplicate: boolean;
-  newlyExploredM: number;
-  neighborhoods: string[];
-};
 
 const destinations: Array<[Destination, string, string]> = [
   ["map", "Map", "MP"],
@@ -58,38 +49,72 @@ function WorkspaceHeader({ destination, onDisconnect }: { destination: Destinati
   </header>;
 }
 
-function ActivitiesWorkspace({ activities }: { activities: ActivitySummary[] }) {
-  const [selectedId, setSelectedId] = useState(activities[0]?.id);
+function activityName(activity: ActivitySummary) {
+  return activity.source === "garmin" ? "Garmin activity" : "GPX walk";
+}
+
+function ActivitiesWorkspace() {
+  const [activities, setActivities] = useState<ActivitySummary[]>([]);
+  const [selectedId, setSelectedId] = useState<string>();
+  const [nextCursor, setNextCursor] = useState<string>();
+  const [request, setRequest] = useState<{ cursor?: string }>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    void activityPage(request.cursor, signal).then((page) => {
+      if (signal.aborted) return;
+      setActivities((current) => request.cursor ? [...current, ...page.items] : page.items);
+      setNextCursor(page.nextCursor);
+    }).catch((failure) => {
+      if (!signal.aborted) setError(errorMessage(failure));
+    }).finally(() => {
+      if (!signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [request]);
+
+  const load = (cursor?: string) => {
+    setLoading(true);
+    setError("");
+    setRequest({ cursor });
+  };
+
+  const pagination = <div className="activity-pagination">
+    {loading && <p role="status">Loading activities…</p>}
+    {error && <>
+      <p role="alert">{error}</p>
+      <button onClick={() => load(request.cursor)}>Retry</button>
+    </>}
+    {!loading && !error && nextCursor && <button onClick={() => load(nextCursor)}>Load more activities</button>}
+  </div>;
+
   const selected = activities.find(({ id }) => id === selectedId) ?? activities[0];
   if (!selected) return <section className="workspace-empty">
-    <span>Field log / empty</span>
-    <h2>Your imported activities will appear here.</h2>
-    <p>Go to the Map workspace and import a GPX walk to start a field log. Exact routes remain private.</p>
+    {loading || error ? pagination : <>
+      <h2>Your imported activities will appear here.</h2>
+      <p>Connect Garmin in Settings or import a GPX walk from the Map.</p>
+    </>}
   </section>;
   return <section className="activities-workspace">
     <div className="activity-list">
-      <div className="section-heading"><p>Recent imports</p><span>{activities.length} this session</span></div>
+      <div className="section-heading"><p>Recent imports</p><span>{activities.length} loaded</span></div>
       {activities.map((activity) => <button key={activity.id} className={activity.id === selected.id ? "active" : ""} onClick={() => setSelectedId(activity.id)}>
-        <span className="activity-date">{new Date(activity.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
-        <strong>{activity.name}</strong>
-        <small>{activity.duplicate ? "Previously imported" : `${formatMiles(activity.newlyExploredM)} new coverage`}</small>
+        <span className="activity-date">{new Date(activity.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span>
+        <strong>{activityName(activity)}</strong>
+        <small>{formatMiles(activity.newlyExploredLengthM)} new coverage</small>
       </button>)}
+      {pagination}
     </div>
     <article className="activity-detail">
-      <p className="workspace-kicker">{new Date(selected.createdAt).toLocaleString()}</p>
-      <h2>{selected.name}</h2>
-      <p>Imported from GPX · {selected.duplicate ? "duplicate detected" : "matching completed"}</p>
+      <p className="workspace-kicker">Imported {new Date(selected.createdAt).toLocaleString()}</p>
+      <h2>{activityName(selected)}</h2>
       <div className="activity-metrics">
-        <div><span>New coverage</span><strong>{formatMiles(selected.newlyExploredM)}</strong></div>
-        <div><span>Neighborhoods</span><strong>{selected.neighborhoods.length}</strong></div>
-        <div><span>Status</span><strong>{selected.duplicate ? "Existing" : "Added"}</strong></div>
-      </div>
-      <div className="activity-route-graphic" aria-label="Abstract activity route preview">
-        <svg viewBox="0 0 700 380" aria-hidden="true">
-          <g>{Array.from({ length: 8 }, (_, index) => <path key={index} d={index % 2 ? `M0 ${40 + index * 36} L700 ${90 + index * 26}` : `M${40 + index * 70} 0 L${130 + index * 60} 380`} />)}</g>
-          <path className="activity-route-line" d="M70 320 C150 220 90 145 210 130 C330 115 300 45 425 70 C540 95 500 245 635 85" />
-        </svg>
-        <span>{selected.neighborhoods.length ? selected.neighborhoods.join(" · ") : "No neighborhood change recorded"}</span>
+        <div><span>New coverage</span><strong>{formatMiles(selected.newlyExploredLengthM)}</strong></div>
+        <div><span>Neighborhoods</span><strong>{selected.affectedNeighborhoodIds.length}</strong></div>
+        <div><span>Status</span><strong>Completed</strong></div>
       </div>
     </article>
   </section>;
@@ -184,7 +209,6 @@ export function Application({
   garminNotice,
   sessionNotice,
   areas,
-  activities,
   map,
 }: {
   destination: Destination;
@@ -194,11 +218,10 @@ export function Application({
   garminNotice: string;
   sessionNotice: string;
   areas: Neighborhood[];
-  activities: ActivitySummary[];
   map: ReactNode;
 }) {
   let workspace: ReactNode = map;
-  if (destination === "activities") workspace = <ActivitiesWorkspace activities={activities} />;
+  if (destination === "activities") workspace = <ActivitiesWorkspace />;
   if (destination === "progress") workspace = <ProgressWorkspace areas={areas} />;
   if (destination === "plan") workspace = <PlanWorkspace />;
   if (destination === "settings") workspace = <SettingsWorkspace garminNotice={garminNotice} onDeleteAccount={onDeleteAccount} />;

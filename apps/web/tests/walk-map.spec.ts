@@ -92,6 +92,20 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
           }],
           nextCursor: url.searchParams.has("cursor") ? undefined : "second-page",
         } });
+      case "/api/v1/activities": {
+        const cursor = url.searchParams.get("cursor");
+        const summary = { newlyExploredLengthM: 402, affectedNeighborhoodIds: ["capitol-hill"] };
+        if (cursor) {
+          expect(cursor).toBe("garmin-walk");
+          return route.fulfill({ json: { items: [
+            { ...summary, id: "older-walk", source: "gpx", createdAt: "2025-01-01T12:00:00Z" },
+          ] } });
+        }
+        return route.fulfill({ json: { items: [
+          ...(imported ? [{ ...summary, id: "walk", source: "gpx", createdAt: "2026-01-01T12:00:00Z" }] : []),
+          { ...summary, id: "garmin-walk", source: "garmin", createdAt: "2025-12-01T12:00:00Z" },
+        ], nextCursor: "garmin-walk" } });
+      }
       case "/api/v1/activity-imports":
         expect(request.method()).toBe("POST");
         expect(request.postData()).toContain('filename="walk.gpx"');
@@ -133,7 +147,13 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
 
   await page.getByRole("button", { name: "Activities" }).click();
   await expect(page.getByRole("heading", { name: "Activities" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "walk" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "GPX walk" })).toBeVisible();
+  await page.getByRole("button", { name: /Garmin activity/ }).click();
+  await expect(page.getByRole("heading", { name: "Garmin activity" })).toBeVisible();
+  await page.getByRole("button", { name: "Load more activities" }).click();
+  await expect(page.getByText("3 loaded")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Garmin activity" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Load more activities" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Progress" }).click();
   await expect(page.getByRole("heading", { name: "Progress" })).toBeVisible();

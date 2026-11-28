@@ -64,6 +64,19 @@ export function roadPage(id: string, cursor: string | undefined, signal: AbortSi
   return request<RoadPage>(`/neighborhoods/${id}/roads${query}`, { signal });
 }
 
+export type ActivitySummary = {
+  id: string;
+  source: "garmin" | "gpx";
+  createdAt: string;
+  newlyExploredLengthM: number;
+  affectedNeighborhoodIds: string[];
+};
+
+export function activityPage(cursor: string | undefined, signal: AbortSignal) {
+  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+  return request<{ items: ActivitySummary[]; nextCursor?: string }>(`/activities${query}`, { signal });
+}
+
 export async function importWalk(file: File, signal: AbortSignal) {
   const body = new FormData();
   body.append("file", new Blob([file], { type: "application/gpx+xml" }), file.name);
