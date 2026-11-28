@@ -31,8 +31,10 @@ jobs:
         include:
           - app: api
             image-suffix: ""
+            platforms: linux/amd64
           - app: web
             image-suffix: "-web"
+            platforms: linux/amd64,linux/arm64
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -45,9 +47,8 @@ jobs:
         with:
           context: ./apps/${{ matrix.app }}
           file: ./apps/${{ matrix.app }}/Dockerfile
-          platforms: linux/amd64
+          platforms: ${{ matrix.platforms }}
           push: false
-          load: true
           tags: noroadleft${{ matrix.image-suffix }}:pr-${{ github.event.pull_request.number || github.run_id }}
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,scope=${{ matrix.app }},mode=max
@@ -56,6 +57,7 @@ jobs:
     name: Publish container image
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       matrix:
         include:
