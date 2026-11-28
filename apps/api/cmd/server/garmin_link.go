@@ -36,6 +36,7 @@ type garminLinker struct {
 	client                                               *http.Client
 	id, secret, redirect, authorizeURL, tokenURL, apiURL string
 	cipher                                               cipher.AEAD
+	webhookKey, backfillURL                              string
 }
 
 func openGarmin(ctx context.Context, db *sql.DB) (*garminLinker, error) {
@@ -59,7 +60,12 @@ func openGarmin(ctx context.Context, db *sql.DB) (*garminLinker, error) {
 	if err != nil {
 		return nil, err
 	}
+	keyText := strings.TrimSpace(os.Getenv("GARMIN_ACTIVITY_WEBHOOK_KEY"))
+	if keyText != "" && !validWebhookKey(keyText) {
+		return nil, errors.New("invalid GARMIN_ACTIVITY_WEBHOOK_KEY")
+	}
 	g := &garminLinker{
+		webhookKey: keyText, backfillURL: "https://apis.garmin.com/wellness-api/rest/backfill/activities",
 		db: db, id: id, secret: secret, redirect: redirect, cipher: wrapper,
 		authorizeURL: "https://connect.garmin.com/oauth2Confirm",
 		tokenURL:     "https://diauth.garmin.com/di-oauth2-service/oauth/token",
@@ -84,6 +90,9 @@ func openGarmin(ctx context.Context, db *sql.DB) (*garminLinker, error) {
 	`)
 	if err != nil {
 		return nil, errors.New("cannot create Garmin link tables")
+	}
+	if _, err := db.ExecContext(ctx, garminSyncSchema); err != nil {
+		return nil, errors.New("cannot initialize Garmin activity jobs")
 	}
 	return g, nil
 }
@@ -309,9 +318,9 @@ func (g *garminLinker) save(ctx context.Context, user userID, garminID, state st
 	}
 	sealed := g.cipher.Seal(nil, nil, payload, []byte(user))
 	result, err := tx.ExecContext(ctx, `
-		INSERT INTO garmin_links (user_id, garmin_user_id, tokens)
-		SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM pending_user_deletes WHERE user_id = $1)
-		ON CONFLICT (user_id) DO UPDATE SET tokens = EXCLUDED.tokens
+		INSERT INTO garmin_links (user_id, garmin_user_id, tokens, sync_due)
+		SELECT $1, $2, $3, now() WHERE NOT EXISTS (SELECT 1 FROM pending_user_deletes WHERE user_id = $1)
+		ON CONFLICT (user_id) DO UPDATE SET tokens = EXCLUDED.tokens, sync_due = now()
 		WHERE garmin_links.garmin_user_id = EXCLUDED.garmin_user_id
 	`, user, garminID, sealed)
 	var pgErr *pq.Error

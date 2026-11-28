@@ -127,7 +127,13 @@ Register NoRoadLeft in the [Garmin Connect Developer Program](https://developer.
 
 Sign in to NoRoadLeft, choose **Connect Garmin**, and give activity-sharing consent on Garmin Connect. The browser returns to NoRoadLeft, and resumes your signed-in session when the browser allows tab storage. **Disconnect Garmin** revokes the registration on Garmin Connect. Account deletion also queues Garmin disconnection. Previously imported walks stay in exploration storage when you disconnect.
 
-Garmin tokens are encrypted in PostgreSQL using the application client secret. Keep the same secret across replicas and restarts. Before rotating it, disconnect existing registrations or migrate their encrypted tokens. This release supports linking and disconnection. Automatic activity delivery requires a separate Activity API webhook integration. You can still import walks with a GPX file.
+Garmin tokens are encrypted in PostgreSQL using the application client secret. Keep the same secret across replicas and restarts. Before rotating it, disconnect existing registrations or migrate their encrypted tokens. You can also import walks with a GPX file.
+
+### Automatic Garmin activity imports
+
+Enable the Activity Files Ping feed and activity backfill for the Garmin application. Set `GARMIN_ACTIVITY_WEBHOOK_KEY` to a randomly generated URL-safe secret of 32 to 128 characters in the backend environment or in the existing Helm Garmin secret. In Garmin's developer portal, configure the Activity Files Ping URL as `https://noroadleft.com/api/v1/garmin/activity-files?key=<webhook-key>`. Keep the complete URL private. Without the key, Garmin account linking and manual GPX uploads remain available.
+
+A new connection queues a backfill for the previous 30 days. Existing connections are scheduled across the first 24 hours. Each connection then has a stable daily UTC time slot. The daily job requests data since its last accepted backfill. Garmin delivers Activity File notifications for new activities as they arrive and for accepted backfills. The backend saves the download jobs in PostgreSQL, imports walking and hiking FIT or GPX tracks, and ignores repeat deliveries for an already imported Garmin activity. Raw files are processed in memory.
 
 ### Regenerate the OpenAPI contract
 
@@ -190,7 +196,7 @@ The chart README is generated from `charts/noroadleft/values.yaml` with [helm-do
 
 V1 uses a conservative point-pair matcher and stores the union of covered intervals per street. A road is marked completed at 90% coverage. The neighborhood percentage uses actual coverage, including partial roads. Raw GPX coordinates are discarded after processing. Completed imports and progress are saved together when file persistence is enabled. If the service stops while an import is pending, upload the GPX again.
 
-On-phone walk recording, direct Garmin sync, route suggestions, GPX route export, and PostGIS storage are later work. See the [phase-one design](designs/public-api-phase-one.md) for the intended production approach and the [Seattle dataset notes](apps/api/cmd/server/assets/README.md) for source revisions, licensing, and regeneration.
+On-phone walk recording, route suggestions, GPX route export, and PostGIS storage are later work. See the [phase-one design](designs/public-api-phase-one.md) for the intended production approach and the [Seattle dataset notes](apps/api/cmd/server/assets/README.md) for source revisions, licensing, and regeneration.
 
 ## License
 

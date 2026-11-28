@@ -9,6 +9,7 @@ http {
     default_type application/octet-stream;
     map $uri $log_request {
         /api/v1/garmin/callback 0;
+        /api/v1/garmin/activity-files 0;
         default 1;
     }
     access_log /dev/stdout combined if=$log_request;

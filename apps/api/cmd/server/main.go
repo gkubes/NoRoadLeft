@@ -24,7 +24,7 @@ func newServer(store *userExploration, verify bearerVerifier) *echo.Echo {
 	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 		logRequest := middleware.RequestLogger()(next)
 		return func(c *echo.Context) error {
-			if c.Request().URL.Path == garminCallbackPath {
+			if c.Request().URL.Path == garminCallbackPath || c.Request().URL.Path == garminActivityPath {
 				return next(c)
 			}
 			return logRequest(c)
@@ -92,6 +92,7 @@ func main() {
 		os.Exit(1)
 	}
 	go store.runUserDeletions(ctx, logger)
+	go store.runGarminSync(ctx, logger)
 	server := newServer(store, verify)
 	address := "127.0.0.1:8080"
 	if configured := os.Getenv("HTTP_ADDR"); configured != "" {

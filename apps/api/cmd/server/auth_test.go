@@ -117,6 +117,12 @@ func TestV1BearerSecuritySchema(t *testing.T) {
 				}
 				continue
 			}
+			if path == garminActivityPath {
+				if len(op.Security) != 1 || op.Security[0]["garminActivityWebhookKey"] == nil || op.Responses["401"] == nil {
+					t.Fatal("Garmin Activity File notifications are missing webhook authentication")
+				}
+				continue
+			}
 			if op.OperationID == "delete-browser-session" {
 				continue
 			}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -8,12 +9,15 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGarminOAuthProtocol(t *testing.T) {
@@ -164,6 +168,7 @@ func TestGarminLinkPersistence(t *testing.T) {
 	}
 	defer deletions.db.Close()
 	t.Setenv("GARMIN_CLIENT_ID", "test-app")
+	t.Setenv("GARMIN_ACTIVITY_WEBHOOK_KEY", strings.Repeat("a", 32))
 	t.Setenv("GARMIN_CLIENT_SECRET", "test-app-secret")
 	t.Setenv("GARMIN_REDIRECT_URI", "https://noroadleft.com"+garminCallbackPath)
 	g, err := openGarmin(ctx, deletions.db)
@@ -193,6 +198,8 @@ func TestGarminLinkPersistence(t *testing.T) {
 		return state
 	}
 	revoked := false
+	var backfills, downloads int
+	fit := garminFIT(t, []position{{-122.33, 47.61}, {-122.33, 47.6101}})
 	g.client.Transport = garminTestTransport(func(req *http.Request) (*http.Response, error) {
 		status, body := http.StatusOK, ""
 		switch req.URL.String() {
@@ -218,11 +225,29 @@ func TestGarminLinkPersistence(t *testing.T) {
 			}
 			revoked, status = true, http.StatusNoContent
 		default:
-			t.Fatal("unexpected provider request")
+			switch req.URL.Path {
+			case "/wellness-api/rest/backfill/activities":
+				query := req.URL.Query()
+				if req.Header.Get("Authorization") != "Bearer private-token" ||
+					query.Get("summaryStartTimeInSeconds") == "" || query.Get("summaryEndTimeInSeconds") == "" {
+					t.Fatal("invalid backfill request")
+				}
+				backfills++
+				status = http.StatusAccepted
+			case "/wellness-api/rest/activityFile":
+				downloads++
+				if downloads == 1 {
+					status = http.StatusBadGateway
+					break
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(fit))}, nil
+			default:
+				t.Fatal("unexpected provider request")
+			}
 		}
 		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
-	store := newUserExploration("")
+	store := newUserExploration(filepath.Join(t.TempDir(), "exploration.json"))
 	store.garmin = g
 	server, _ := newAPI(store, func(_ context.Context, token string) userID {
 		if token == "alice" {
@@ -258,6 +283,49 @@ func TestGarminLinkPersistence(t *testing.T) {
 	if finished.Code != http.StatusSeeOther || finished.Header().Get("Location") != "/?garmin=linked" {
 		t.Fatalf("callback = %d %q: %s", finished.Code, finished.Header().Get("Location"), finished.Body)
 	}
+	if err := g.runGarminBackfill(ctx, slog.Default()); err != nil || backfills != 1 {
+		t.Fatalf("expected immediate backfill, got %d requests: %v", backfills, err)
+	}
+	var dailyDue time.Time
+	var through int64
+	if err := g.db.QueryRowContext(ctx, "SELECT sync_due, sync_through FROM garmin_links WHERE user_id = $1", alice).Scan(&dailyDue, &through); err != nil || through == 0 || time.Until(dailyDue) < 59*time.Minute || time.Until(dailyDue) > 25*time.Hour {
+		t.Fatalf("daily sync not staggered after backfill: %v (%v)", dailyDue, err)
+	}
+	queueFile := func(providerUser string, id int) {
+		t.Helper()
+		ping := httptest.NewRequest(http.MethodPost, garminActivityPath+"?key="+g.webhookKey, strings.NewReader(garminTestPing(providerUser, id)))
+		ping.Header.Set("Content-Type", "application/json")
+		result := httptest.NewRecorder()
+		server.ServeHTTP(result, ping)
+		if result.Code != http.StatusOK {
+			t.Fatalf("webhook status = %d: %s", result.Code, result.Body)
+		}
+	}
+	queueFile("unlinked-account", 2)
+	queueFile(garminID, 1)
+	queueFile(garminID, 1)
+	if err := store.runGarminActivity(ctx, slog.Default()); err != nil || downloads != 1 {
+		t.Fatalf("expected one failed download: %d, %v", downloads, err)
+	}
+	var count int
+	if err := g.db.QueryRowContext(ctx, "SELECT count(*) FROM garmin_activity_jobs WHERE user_id = $1 AND due > now()", alice).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("expected one retry, got %d: %v", count, err)
+	}
+	if _, err := g.db.ExecContext(ctx, "UPDATE garmin_activity_jobs SET due = now() WHERE user_id = $1", alice); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.runGarminActivity(ctx, slog.Default()); err != nil || downloads != 2 {
+		t.Fatalf("expected a successful retry: %d, %v", downloads, err)
+	}
+	queueFile(garminID, 1)
+	if err := store.runGarminActivity(ctx, slog.Default()); err != nil || downloads != 2 {
+		t.Fatalf("duplicate file was downloaded: %d, %v", downloads, err)
+	}
+	exploration, err := newUserExploration(store.path).forUser(alice)
+	if err != nil || len(exploration.Imports) != 1 {
+		t.Fatalf("expected one persisted import: %v", err)
+	}
+	queueFile(garminID, 3)
 	finished = httptest.NewRecorder()
 	server.ServeHTTP(finished, callback)
 	if finished.Code != http.StatusBadRequest {
@@ -286,6 +354,9 @@ func TestGarminLinkPersistence(t *testing.T) {
 	var linked bool
 	if err := g.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM garmin_links WHERE user_id = $1)", alice).Scan(&linked); err != nil || linked {
 		t.Fatalf("local Garmin registration still exists: %v", err)
+	}
+	if err := g.db.QueryRowContext(ctx, "SELECT count(*) FROM garmin_activity_jobs WHERE user_id = $1", alice).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("disconnect left %d pending job(s): %v", count, err)
 	}
 }
 

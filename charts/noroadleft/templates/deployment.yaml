@@ -65,6 +65,12 @@ spec:
                   name: {{ $secret | quote }}
                   key: {{ . }}
             {{- end }}
+            - name: GARMIN_ACTIVITY_WEBHOOK_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secret | quote }}
+                  key: GARMIN_ACTIVITY_WEBHOOK_KEY
+                  optional: true
             - name: GARMIN_REDIRECT_URI
               value: {{ required "garmin.redirectURI is required when garmin.existingSecret is set" $.Values.garmin.redirectURI | quote }}
             {{- end }}
