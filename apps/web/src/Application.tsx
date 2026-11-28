@@ -49,7 +49,7 @@ function WorkspaceHeader({ destination, onDisconnect }: { destination: Destinati
     activities: ["Field log", "Activities"],
     progress: ["Exploration report", "Progress"],
     plan: ["Route workbench", "Plan an outing"],
-    settings: ["Account / data control", "Settings"],
+    settings: ["Your account", "Settings"],
   };
   const [kicker, title] = titles[destination];
   return <header className="workspace-header">
@@ -163,17 +163,15 @@ function SettingsWorkspace({ token, onDeleteAccount }: { token: string; onDelete
     try { await onDeleteAccount(); } catch (error) { setStatus(error instanceof Error ? error.message : "Could not delete the account."); setDeleting(false); }
   }
   return <section className="settings-workspace">
-    <div className="settings-intro"><p className="workspace-kicker">Account / data control</p><h2>Connected accounts</h2><p>Control authentication, activity sources, and private location data.</p></div>
+    <div className="settings-intro"><p className="workspace-kicker">Connections</p><h2>Activity connections</h2><p>Manage services that automatically add activities to No Road Left.</p></div>
     <div className="connection-list">
-      <article><div className="connection-icon google">G</div><div><h3>Google</h3><p>Connected for sign-in and account identity</p></div><span>Connected</span></article>
       <GarminLink token={token} />
-      <article><div className="connection-icon">GPX</div><div><h3>GPX file import</h3><p>Upload activity files from the Map workspace</p></div><span>Available</span></article>
     </div>
     <div className="settings-links">
-      <a href="/privacy"><strong>Privacy policy</strong><span>How location and activity data is handled</span></a>
-      <a href="mailto:privacy@noroadleft.com"><strong>Privacy request</strong><span>Contact privacy@noroadleft.com</span></a>
+      <a href="/privacy"><strong>Privacy policy</strong><span>See how your location and activity data is handled</span></a>
+      <a href="mailto:privacy@noroadleft.com"><strong>Contact us about your data</strong><span>Email privacy@noroadleft.com</span></a>
     </div>
-    <div className="danger-zone"><div><h3>Delete account</h3><p>Unenroll this Google account and queue deletion of saved exploration and activity data.</p></div><button disabled={deleting} onClick={removeAccount}>{deleting ? "Deleting…" : "Delete account"}</button></div>
+    <div className="danger-zone"><div><h3>Delete account</h3><p>Permanently delete your No Road Left account and saved exploration data.</p></div><button disabled={deleting} onClick={removeAccount}>{deleting ? "Deleting…" : "Delete account"}</button></div>
     <p className="notice" role="status">{status}</p>
   </section>;
 }

@@ -124,6 +124,8 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   await expect(page.getByText("Garmin Connect")).toBeVisible();
+  await expect(page.locator(".connection-list")).not.toContainText("Google");
+  await expect(page.locator(".connection-list")).not.toContainText("GPX file import");
 
   await page.getByRole("button", { name: "Connect Garmin", exact: true }).click();
   await expect(page.getByText("Garmin is connected. Sign in to return to your map.")).toBeVisible();
@@ -144,7 +146,7 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Delete account" }).click();
   await expect.poll(() => accountDeletes).toBe(1);
-  await expect(page.getByText(/Account deletion was requested/)).toBeVisible();
+  await expect(page.getByText(/account deletion request was received/i)).toBeVisible();
 });
 
 test("public information pages are available before sign in", async ({ page }) => {

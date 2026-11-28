@@ -222,7 +222,7 @@ function App() {
     const controller = new AbortController();
     pending.current = controller;
     await deleteAccount(session.token, controller.signal);
-    setNotice("Account deletion was requested. Your saved application data is queued for removal.");
+    setNotice("Your account deletion request was received.");
     disconnect();
   };
 
