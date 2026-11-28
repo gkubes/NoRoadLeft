@@ -1,0 +1,43 @@
+name: Publish Helm chart
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - charts/noroadleft/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+
+      - name: Build and package chart
+        run: |
+          helm dependency build charts/noroadleft
+          helm lint charts/noroadleft \
+            --set-string image.tag=0.1.0 \
+            --set-string database.existingSecret=lint-database
+          helm package charts/noroadleft --destination "$RUNNER_TEMP/helm-packages"
+
+      - name: Publish chart to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_ACTOR: ${{ github.actor }}
+          GHCR_OWNER: ${{ github.repository_owner }}
+        shell: bash
+        run: |
+          printf '%s\n' "$GHCR_TOKEN" | helm registry login ghcr.io --username "$GHCR_ACTOR" --password-stdin
+          helm push "$RUNNER_TEMP"/helm-packages/*.tgz "oci://ghcr.io/${GHCR_OWNER,,}/charts"

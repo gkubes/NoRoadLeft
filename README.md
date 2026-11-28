@@ -138,6 +138,12 @@ The repository includes a Helm chart for the API and a single-instance CloudNati
 
 For a Helmfile-managed development deployment, including Gateway API CRDs and an HTTPS Gateway, see [helmfile/README.md](helmfile/README.md).
 
+Chart changes pushed to `main` publish to GHCR from the **Publish Helm chart** workflow. You can also run it manually on `main`. Bump `version` in `charts/noroadleft/Chart.yaml` when releasing chart changes under a new tag.
+
+```sh
+helm pull oci://ghcr.io/gkubes/charts/noroadleft --version 0.1.0
+```
+
 ## Repository layout
 
 - `apps/api/`: Go API service and its Docker build context.
