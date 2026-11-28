@@ -2,10 +2,6 @@ name: Application checks
 
 on:
   pull_request:
-    paths:
-      - apps/api/**
-      - openapi/**
-      - .github/workflows/app-checks.yml
   push:
     branches: [main]
     paths:
@@ -17,6 +13,34 @@ permissions:
   contents: read
 
 jobs:
+  commit-messages:
+    name: Conventional Commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check pull request commit subjects
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          pattern='^[[:alpha:]][[:alnum:]-]*(\([^()[:space:]]+\))?!?: [^[:space:]]'
+          commits=$(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA")
+          failed=0
+          for commit in $commits; do
+            subject=$(git show -s --format=%s "$commit")
+            if [[ ! $subject =~ $pattern ]]; then
+              printf '::error::Commit %s must use type(scope): description (for example, fix(api): handle empty tracks).\n' "$commit"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
   checks:
     runs-on: ubuntu-latest
     steps:

@@ -34,7 +34,7 @@ Every behavioral change should include tests once a framework exists. Mirror `sr
 
 ## Commit & Pull Request Guidelines
 
-History contains only `Initial commit`, so use short imperative subjects such as `Add GPS track persistence`. Keep commits focused. Pull requests must explain the problem and solution, list verification, and link issues. Include screenshots or recordings for map and UI changes; call out new dependencies, permissions, migrations, and follow-up work.
+Use Conventional Commit subjects such as `feat(gps): add track persistence`. The subject format is `type(scope): description`, with an optional scope and an optional `!` before the colon for breaking changes. CI checks each non-merge commit introduced by a pull request. Keep commits focused. Pull requests must explain the problem and solution, list verification, and link issues. Include screenshots or recordings for map and UI changes; call out new dependencies, permissions, migrations, and follow-up work.
 
 ## Security & Configuration
 
