@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - charts/noroadleft/**
+      - .github/workflows/helm-publish.yml
   workflow_dispatch:
 
 permissions:
@@ -26,7 +27,8 @@ jobs:
 
       - name: Build and package chart
         run: |
-          helm dependency build charts/noroadleft
+          helm repo add cloudnative-pg https://cloudnative-pg.github.io/charts
+          helm dependency build charts/noroadleft --skip-refresh
           helm lint charts/noroadleft \
             --set-string image.tag=0.1.0 \
             --set-string database.existingSecret=lint-database
