@@ -1101,6 +1101,8 @@ paths:
       security:
         - bearerAuth: []
       summary: Disconnect the linked Garmin account
+      tags:
+        - garmin
     get:
       operationId: get-garmin-link
       responses:
@@ -1137,6 +1139,8 @@ paths:
       security:
         - bearerAuth: []
       summary: Get Garmin account linking status
+      tags:
+        - garmin
     post:
       operationId: start-garmin-link
       responses:
@@ -1180,6 +1184,8 @@ paths:
       security:
         - bearerAuth: []
       summary: Start Garmin authorization
+      tags:
+        - garmin
   /api/v1/garmin/callback:
     get:
       description: The browser cookie must match the single-use state. Garmin returns exactly one of code or error.
@@ -1267,6 +1273,8 @@ paths:
       security:
         - garminCallbackCookie: []
       summary: Complete Garmin authorization
+      tags:
+        - garmin
   /api/v1/neighborhoods/{neighborhoodId}:
     get:
       operationId: get-neighborhood

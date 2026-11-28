@@ -396,7 +396,7 @@ func garminCookie(value string, ttl int) string {
 
 func registerGarmin(api huma.API, store *userExploration, secure func(huma.Operation) huma.Operation) {
 	huma.Register(api, secure(huma.Operation{OperationID: "get-garmin-link", Method: http.MethodGet,
-		Path: garminOAuthPath, Summary: "Get Garmin account linking status"}), func(ctx context.Context, _ *struct{}) (*garminStatus, error) {
+		Path: garminOAuthPath, Summary: "Get Garmin account linking status", Tags: []string{"garmin"}}), func(ctx context.Context, _ *struct{}) (*garminStatus, error) {
 		out := &garminStatus{}
 		if store.garmin == nil {
 			return out, nil
@@ -410,7 +410,7 @@ func registerGarmin(api huma.API, store *userExploration, secure func(huma.Opera
 		return out, nil
 	})
 	huma.Register(api, secure(huma.Operation{OperationID: "start-garmin-link", Method: http.MethodPost,
-		Path: garminOAuthPath, Summary: "Start Garmin authorization"}), func(ctx context.Context, _ *struct{}) (*garminBegin, error) {
+		Path: garminOAuthPath, Summary: "Start Garmin authorization", Tags: []string{"garmin"}}), func(ctx context.Context, _ *struct{}) (*garminBegin, error) {
 		if store.garmin == nil {
 			return nil, huma.Error503ServiceUnavailable("Garmin account linking is unavailable")
 		}
@@ -423,7 +423,7 @@ func registerGarmin(api huma.API, store *userExploration, secure func(huma.Opera
 		return out, nil
 	})
 	huma.Register(api, secure(huma.Operation{OperationID: "delete-garmin-link", Method: http.MethodDelete,
-		Path: garminOAuthPath, Summary: "Disconnect the linked Garmin account",
+		Path: garminOAuthPath, Summary: "Disconnect the linked Garmin account", Tags: []string{"garmin"},
 		Errors: []int{http.StatusBadGateway}}), func(ctx context.Context, _ *struct{}) (*garminStatus, error) {
 		if store.garmin == nil {
 			return nil, huma.Error503ServiceUnavailable("Garmin account linking is unavailable")
@@ -441,7 +441,7 @@ func registerGarmin(api huma.API, store *userExploration, secure func(huma.Opera
 		Type: "apiKey", In: "cookie", Name: garminStateCookie, Description: "Single-use browser binding issued when Garmin linking starts.",
 	}
 	huma.Register(api, huma.Operation{OperationID: "finish-garmin-link", Method: http.MethodGet,
-		Path: garminCallbackPath, Summary: "Complete Garmin authorization", DefaultStatus: http.StatusSeeOther,
+		Path: garminCallbackPath, Summary: "Complete Garmin authorization", Tags: []string{"garmin"}, DefaultStatus: http.StatusSeeOther,
 		Security:    []map[string][]string{{"garminCallbackCookie": {}}},
 		Description: "The browser cookie must match the single-use state. Garmin returns exactly one of code or error.",
 		Errors:      []int{http.StatusBadRequest, http.StatusServiceUnavailable},

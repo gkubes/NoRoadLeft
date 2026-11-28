@@ -158,6 +158,25 @@ func TestOpenAPIV1Contract(t *testing.T) {
 			t.Fatalf("OpenAPI is missing %q", required)
 		}
 	}
+	var spec struct {
+		Paths map[string]map[string]struct {
+			Tags []string
+		}
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &spec); err != nil {
+		t.Fatal(err)
+	}
+	for path, methods := range map[string][]string{
+		garminOAuthPath:    {"get", "post", "delete"},
+		garminCallbackPath: {"get"},
+	} {
+		for _, method := range methods {
+			tags := spec.Paths[path][method].Tags
+			if len(tags) != 1 || tags[0] != "garmin" {
+				t.Errorf("%s %s tags = %v, want [garmin]", method, path, tags)
+			}
+		}
+	}
 }
 
 func testServer(t *testing.T) http.Handler {
