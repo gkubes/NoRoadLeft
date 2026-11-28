@@ -1,25 +1,38 @@
 version: 2
-updates:
-  - package-ecosystem: gomod
-    directory: /apps/api
+multi-ecosystem-groups:
+  golang:
     schedule:
       interval: weekly
       day: monday
 
+updates:
+  - package-ecosystem: gomod
+    directory: /apps/api
+    patterns: ["*"]
+    multi-ecosystem-group: golang
+
   - package-ecosystem: docker
     directory: /apps/api
-    schedule:
-      interval: weekly
-      day: monday
+    patterns: ["*"]
+    multi-ecosystem-group: golang
 
   - package-ecosystem: helm
     directory: /charts/noroadleft
     schedule:
       interval: weekly
       day: monday
+    groups:
+      helmchart:
+        patterns: ["*"]
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
       day: monday
+    groups:
+      webapp:
+        patterns: ["actions/setup-node"]
+      ci:
+        patterns: ["*"]
+        exclude-patterns: ["actions/setup-node"]
