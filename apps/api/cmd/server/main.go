@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -63,6 +64,17 @@ func main() {
 	}
 	path := os.Getenv("EXPLORATION_FILE")
 	store := newUserExploration(path)
+	startup, cancelStartup := context.WithTimeout(context.Background(), 10*time.Second)
+	deletions, err := openUserDeletions(startup, deletionDatabaseURL())
+	cancelStartup()
+	if err != nil {
+		logger.Error("cannot initialize PostgreSQL account deletion storage")
+		os.Exit(1)
+	}
+	defer deletions.db.Close()
+	store.deletions = deletions
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	if key := strings.TrimSpace(os.Getenv("GARMIN_PERSONAL_API_KEY")); key != "" {
 		subject := strings.TrimSpace(os.Getenv("GARMIN_OWNER_SUBJECT"))
 		if path == "" || subject == "" {
@@ -70,15 +82,27 @@ func main() {
 			os.Exit(1)
 		}
 		owner := identityUser(googleIssuer, subject)
-		state, err := store.forUser(owner)
+		startup, cancelStartup := context.WithTimeout(ctx, 5*time.Second)
+		deleted, err := deletions.requested(startup, owner)
+		cancelStartup()
 		if err != nil {
-			logger.Error("cannot load Garmin owner's exploration state", "error", err)
+			logger.Error("cannot check Garmin owner's enrollment")
 			os.Exit(1)
 		}
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		go newGarminSync(key).run(ctx, state, logger)
+		if !deleted {
+			state, err := store.forUser(owner)
+			if err != nil {
+				logger.Error("cannot load Garmin owner's exploration state", "error", err)
+				os.Exit(1)
+			}
+			garminCtx, stopGarmin := context.WithCancel(ctx)
+			defer stopGarmin()
+			store.garminOwner = owner
+			store.stopGarmin = stopGarmin
+			go newGarminSync(key).run(garminCtx, state, logger)
+		}
 	}
+	go store.runUserDeletions(ctx, logger)
 	server := newServer(store, verify)
 	address := "127.0.0.1:8080"
 	if configured := os.Getenv("HTTP_ADDR"); configured != "" {

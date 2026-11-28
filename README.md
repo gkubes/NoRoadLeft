@@ -79,7 +79,9 @@ EXPLORATION_FILE=exploration.json go run ./cmd/server
 
 The service binds to `127.0.0.1:8080` by default and uses a bundled Seattle road and boundary snapshot. Set `EXPLORATION_FILE` to a path on writable persistent storage. New Google accounts save completed imports and street coverage in separate files under `<EXPLORATION_FILE>.users`. With no path set, progress lasts for the lifetime of the process.
 
-The server requires `GOOGLE_OAUTH_CLIENT_ID`. Set it to the OAuth web client ID used by the sign-in client. Send the Google OpenID Connect ID token as `Authorization: Bearer <id_token>` over HTTPS. The API verifies the token and identifies the account by its verified issuer and subject. Each Google account with a valid token for that client has its own exploration data.
+The server requires PostgreSQL and `GOOGLE_OAUTH_CLIENT_ID`. Set it to the OAuth web client ID used by the sign-in client. Send the Google OpenID Connect ID token as `Authorization: Bearer <id_token>` over HTTPS. The API verifies the token and identifies the account by its verified issuer and subject. Each enrolled Google account has its own exploration data.
+
+Set `DATABASE_URL` to the PostgreSQL connection URL before starting the API. The API also accepts the Helm chart’s `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER`, and `DATABASE_PASSWORD` settings when `DATABASE_URL` is unset. PostgreSQL must be reachable at startup and the configured role must be able to create the `pending_user_deletes` table. For a local PostgreSQL instance without TLS, a sample URL is `postgres://localhost/noroadleft?sslmode=disable`.
 
 Back up the `<EXPLORATION_FILE>.users` directory to retain per-user progress. Run one API process per exploration path.
 
@@ -102,6 +104,15 @@ curl http://localhost:8080/metrics
 
 From `apps/api`, run `go test -race ./...` and `go vet ./...`. Format Go code with `gofmt -w cmd/server`.
 
+### Unenroll and delete an account
+
+```sh
+curl -X DELETE -H "Authorization: Bearer ${GOOGLE_ID_TOKEN}" \
+  http://localhost:8080/api/v1/account
+```
+
+A `202 Accepted` response means that the caller is unenrolled and cleanup is queued in PostgreSQL. Subsequent application requests using that Google account return `403 Forbidden`. Repeating the deletion request returns `202`. The background worker removes saved activity imports and road coverage, stops further writes from in-flight imports, and retries failed cleanup across restarts. If the account is the configured Garmin owner, the server stops syncing it. A minimal, hashed account identifier remains in PostgreSQL to prevent a later Google sign-in from recreating the account. The endpoint covers live API storage. Browser storage, third-party accounts, and backups have their own retention.
+
 ### Garmin Connect automatic walk import
 
 1. Sign in to Garmin Connect Web and create a [Garmin Personal API key](https://developer.garmin.com/gc-developer-program/personal/personal-api/).
@@ -122,14 +133,14 @@ go -C apps/api run ./cmd/server --export-openapi > openapi/openapi.yaml
 
 ### Build and run with Docker
 
-Build and run the separate API and frontend images from the repository root. Export `GOOGLE_OAUTH_CLIENT_ID` first.
+Build and run the separate API and frontend images from the repository root. Export `GOOGLE_OAUTH_CLIENT_ID` and a `DATABASE_URL` reachable from the API container first.
 
 ```sh
 docker build -t noroadleft:local apps/api
 docker build -t noroadleft-web:local apps/web
 docker network create noroadleft
 docker run --rm -d --name noroadleft-api --network noroadleft --network-alias api \
-  -e GOOGLE_OAUTH_CLIENT_ID noroadleft:local
+  -e GOOGLE_OAUTH_CLIENT_ID -e DATABASE_URL noroadleft:local
 docker run --rm --network noroadleft -e GOOGLE_OAUTH_CLIENT_ID \
   -p 127.0.0.1:8080:8080 noroadleft-web:local
 ```
