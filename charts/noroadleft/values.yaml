@@ -11,7 +11,7 @@ image:
   # -- OCI repository path, without the registry. Replace the placeholder with your GHCR namespace.
   repository: replace-me/noroadleft
   # -- Kubernetes image pull policy.
-  pullPolicy: IfNotPresent
+  pullPolicy: Always
   # -- Immutable image tag, or a digest beginning with `@sha256:`. Never use `latest`.
   tag: ""
 
