@@ -1,6 +1,6 @@
 module github.com/kubis/no-road-left
 
-go 1.25.0
+go 1.26.0
 
 require (
 	github.com/coreos/go-oidc/v3 v3.17.0
@@ -8,7 +8,7 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/labstack/echo-prometheus v0.0.1
 	github.com/labstack/echo/v5 v5.4.7
-	github.com/muktihari/fit v0.25.0
+	github.com/muktihari/fit v0.28.7
 	github.com/prometheus/client_golang v1.23.2
 )
 
