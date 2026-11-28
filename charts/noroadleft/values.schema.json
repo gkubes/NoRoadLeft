@@ -89,6 +89,19 @@
         }
       }
     },
+    "garmin": {
+      "type": "object",
+      "properties": {
+        "existingSecret": {
+          "description": "Existing Secret containing GARMIN_CLIENT_ID and GARMIN_CLIENT_SECRET. Empty disables Garmin account linking.",
+          "type": "string"
+        },
+        "redirectURI": {
+          "description": "Registered HTTPS Garmin OAuth callback URL. Required when garmin.existingSecret is set.",
+          "type": "string"
+        }
+      }
+    },
     "gateway": {
       "type": "object",
       "properties": {
@@ -129,19 +142,6 @@
         "imagePullSecrets": {
           "description": "Image pull Secrets used by the NoRoadLeft API Pod.",
           "type": "array"
-        }
-      }
-    },
-    "garmin": {
-      "type": "object",
-      "properties": {
-        "existingSecret": {
-          "description": "Existing Secret containing GARMIN_CLIENT_ID and GARMIN_CLIENT_SECRET. Empty disables Garmin account linking.",
-          "type": "string"
-        },
-        "redirectURI": {
-          "description": "Registered HTTPS Garmin OAuth callback URL. Required when garmin.existingSecret is set.",
-          "type": "string"
         }
       }
     },
