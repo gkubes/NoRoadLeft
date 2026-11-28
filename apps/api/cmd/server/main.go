@@ -21,7 +21,15 @@ func newServer(store *userExploration, verify bearerVerifier) *echo.Echo {
 	e := echo.New()
 
 	e.Use(middleware.RequestID())
-	e.Use(middleware.RequestLogger())
+	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		logRequest := middleware.RequestLogger()(next)
+		return func(c *echo.Context) error {
+			if c.Request().URL.Path == garminCallbackPath {
+				return next(c)
+			}
+			return logRequest(c)
+		}
+	})
 	e.Use(middleware.Recover())
 	e.Use(middleware.GzipWithConfig(middleware.GzipConfig{MinLength: 1024}))
 	registry := prometheus.NewRegistry()
@@ -75,32 +83,12 @@ func main() {
 	store.deletions = deletions
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if key := strings.TrimSpace(os.Getenv("GARMIN_PERSONAL_API_KEY")); key != "" {
-		subject := strings.TrimSpace(os.Getenv("GARMIN_OWNER_SUBJECT"))
-		if path == "" || subject == "" {
-			logger.Error("Garmin sync requires EXPLORATION_FILE and GARMIN_OWNER_SUBJECT")
-			os.Exit(1)
-		}
-		owner := identityUser(googleIssuer, subject)
-		startup, cancelStartup := context.WithTimeout(ctx, 5*time.Second)
-		deleted, err := deletions.requested(startup, owner)
-		cancelStartup()
-		if err != nil {
-			logger.Error("cannot check Garmin owner's enrollment")
-			os.Exit(1)
-		}
-		if !deleted {
-			state, err := store.forUser(owner)
-			if err != nil {
-				logger.Error("cannot load Garmin owner's exploration state", "error", err)
-				os.Exit(1)
-			}
-			garminCtx, stopGarmin := context.WithCancel(ctx)
-			defer stopGarmin()
-			store.garminOwner = owner
-			store.stopGarmin = stopGarmin
-			go newGarminSync(key).run(garminCtx, state, logger)
-		}
+	startup, cancelStartup = context.WithTimeout(ctx, 10*time.Second)
+	store.garmin, err = openGarmin(startup, deletions.db)
+	cancelStartup()
+	if err != nil {
+		logger.Error("cannot initialize Garmin account linking", "error", err)
+		os.Exit(1)
 	}
 	go store.runUserDeletions(ctx, logger)
 	server := newServer(store, verify)

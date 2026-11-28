@@ -132,11 +132,24 @@
         }
       }
     },
+    "garmin": {
+      "type": "object",
+      "properties": {
+        "existingSecret": {
+          "description": "Existing Secret containing GARMIN_CLIENT_ID and GARMIN_CLIENT_SECRET. Empty disables Garmin account linking.",
+          "type": "string"
+        },
+        "redirectURI": {
+          "description": "Registered HTTPS Garmin OAuth callback URL. Required when garmin.existingSecret is set.",
+          "type": "string"
+        }
+      }
+    },
     "googleAuth": {
       "type": "object",
       "properties": {
         "existingSecret": {
-          "description": "Existing Secret containing required GOOGLE_OAUTH_CLIENT_ID and optional GARMIN_OWNER_SUBJECT.",
+          "description": "Existing Secret containing required GOOGLE_OAUTH_CLIENT_ID.",
           "type": "string"
         }
       }

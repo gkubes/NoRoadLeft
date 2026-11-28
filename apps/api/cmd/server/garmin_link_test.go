@@ -1,0 +1,286 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestGarminOAuthProtocol(t *testing.T) {
+	ctx := t.Context()
+	g := &garminLinker{
+		id: "app-id", secret: "app-secret", redirect: "https://noroadleft.com" + garminCallbackPath,
+		authorizeURL: "https://connect.garmin.com/oauth2Confirm",
+		tokenURL:     "https://diauth.garmin.com/di-oauth2-service/oauth/token",
+		apiURL:       "https://apis.garmin.com/wellness-api/rest/user",
+	}
+	allowActivities := true
+	g.client = &http.Client{Transport: garminTestTransport(func(req *http.Request) (*http.Response, error) {
+		var response string
+		switch req.URL.String() {
+		case g.tokenURL:
+			if err := req.ParseForm(); err != nil {
+				t.Fatal(err)
+			}
+			if req.Method != http.MethodPost || req.Form.Get("client_id") != g.id ||
+				req.Form.Get("client_secret") != g.secret || req.Form.Get("grant_type") != "authorization_code" ||
+				req.Form.Get("code") != "approved-code" || req.Form.Get("code_verifier") != "verifier" ||
+				req.Form.Get("redirect_uri") != g.redirect {
+				t.Fatal("invalid token exchange")
+			}
+			response = `{"access_token":"access","refresh_token":"refresh","expires_in":86400}`
+		case g.apiURL + "/id":
+			response = `{"userId":"garmin-user"}`
+		case g.apiURL + "/permissions":
+			if allowActivities {
+				response = `[["ACTIVITY_EXPORT"]]`
+			} else {
+				response = `["COURSE_IMPORT"]`
+			}
+		default:
+			t.Fatal("unexpected provider request")
+		}
+		if req.Method == http.MethodGet && req.Header.Get("Authorization") != "Bearer access" {
+			t.Fatal("provider request is missing access token")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(response))}, nil
+	})}
+	target, err := url.Parse(g.authorizationURL("state", "verifier"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := target.Query()
+	challenge := sha256.Sum256([]byte("verifier"))
+	if query.Get("code_challenge") != base64.RawURLEncoding.EncodeToString(challenge[:]) ||
+		query.Get("code_challenge_method") != "S256" || query.Get("state") != "state" ||
+		query.Get("redirect_uri") != g.redirect || strings.Contains(target.String(), g.secret) {
+		t.Fatal("invalid PKCE redirect")
+	}
+	tokens, err := g.exchange(ctx, url.Values{"grant_type": {"authorization_code"}, "code": {"approved-code"},
+		"code_verifier": {"verifier"}, "redirect_uri": {g.redirect}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, err := g.identify(ctx, tokens.Access); id != "garmin-user" || err != nil {
+		t.Fatalf("identify = %q, %v", id, err)
+	}
+	allowActivities = false
+	if _, err := g.identify(ctx, tokens.Access); !errors.Is(err, errGarminPermission) {
+		t.Fatalf("missing permission = %v", err)
+	}
+}
+
+func TestGarminCallbackContract(t *testing.T) {
+	const state = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	server, api := newAPI(newUserExploration(""), func(_ context.Context, token string) userID {
+		if token == "test" {
+			return "test-user"
+		}
+		return ""
+	})
+	tests := []struct {
+		name, query, cookie string
+		status              int
+	}{
+		{"valid response with integration disabled", "state=" + state + "&code=x", state, 503},
+		{"valid denial", "state=" + state + "&error=access_denied", state, 503},
+		{"missing state", "code=x", state, 422},
+		{"missing cookie", "state=" + state + "&code=x", "", 422},
+		{"mismatched cookie", "state=" + state + "&code=x", strings.Repeat("A", 26), 400},
+		{"short state", "state=" + state[:25] + "&code=x", state, 422},
+		{"invalid alphabet", "state=" + strings.Repeat("1", 26) + "&code=x", state, 422},
+		{"long state", "state=" + state + "A&code=x", state, 422},
+		{"short cookie", "state=" + state + "&code=x", state[:25], 422},
+		{"invalid cookie alphabet", "state=" + state + "&code=x", strings.Repeat("1", 26), 422},
+		{"maximum code length", "state=" + state + "&code=" + strings.Repeat("x", 2048), state, 503},
+		{"maximum error length", "state=" + state + "&error=" + strings.Repeat("x", 128), state, 503},
+		{"oversized error", "state=" + state + "&error=" + strings.Repeat("x", 129), state, 422},
+		{"oversized code", "state=" + state + "&code=" + strings.Repeat("x", 2049), state, 422},
+		{"ambiguous result", "state=" + state + "&code=x&error=access_denied", state, 400},
+		{"missing result", "state=" + state, state, 400},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, garminCallbackPath+"?"+tt.query, nil)
+			if tt.cookie != "" {
+				req.AddCookie(&http.Cookie{Name: garminStateCookie, Value: tt.cookie})
+			}
+			res := httptest.NewRecorder()
+			server.ServeHTTP(res, req)
+			if res.Code != tt.status {
+				t.Fatalf("status = %d, want %d: %s", res.Code, tt.status, res.Body)
+			}
+		})
+	}
+	for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
+		res := httptest.NewRecorder()
+		server.ServeHTTP(res, httptest.NewRequest(method, garminOAuthPath, nil))
+		if res.Code != http.StatusUnauthorized {
+			t.Fatalf("%s without token = %d", method, res.Code)
+		}
+	}
+	operation := api.OpenAPI().Paths[garminCallbackPath].Get
+	for _, param := range operation.Parameters {
+		switch param.Name {
+		case "state", garminStateCookie:
+			if !param.Required || param.Schema.Pattern == "" || param.Schema.MinLength == nil || *param.Schema.MinLength != 26 ||
+				param.Schema.MaxLength == nil || *param.Schema.MaxLength != 26 {
+				t.Errorf("missing state constraints for %s", param.Name)
+			}
+		case "code", "error":
+			limit := map[string]int{"code": 2048, "error": 128}[param.Name]
+			if param.Required || param.Schema.MinLength == nil || *param.Schema.MinLength != 1 ||
+				param.Schema.MaxLength == nil || *param.Schema.MaxLength != limit {
+				t.Errorf("missing response constraints for %s", param.Name)
+			}
+		}
+	}
+	if len(operation.Parameters) != 4 {
+		t.Fatalf("callback parameters = %d, want 4", len(operation.Parameters))
+	}
+}
+
+func TestGarminLinkPersistence(t *testing.T) {
+	dsn := os.Getenv("TEST_DELETION_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("set TEST_DELETION_DATABASE_URL to a PostgreSQL test database")
+	}
+	ctx := t.Context()
+	deletions, err := openUserDeletions(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer deletions.db.Close()
+	t.Setenv("GARMIN_CLIENT_ID", "test-app")
+	t.Setenv("GARMIN_CLIENT_SECRET", "test-app-secret")
+	t.Setenv("GARMIN_REDIRECT_URI", "https://noroadleft.com"+garminCallbackPath)
+	g, err := openGarmin(ctx, deletions.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	suffix := rand.Text()
+	alice, bob := userID("garmin-test-alice-"+suffix), userID("garmin-test-bob-"+suffix)
+	garminID := "garmin-test-provider-" + suffix
+	defer func() {
+		_, _ = g.db.ExecContext(ctx, "DELETE FROM garmin_links WHERE user_id IN ($1, $2)", alice, bob)
+		_, _ = g.db.ExecContext(ctx, "DELETE FROM garmin_oauth_attempts WHERE user_id IN ($1, $2)", alice, bob)
+	}()
+	consume := func(user userID) string {
+		t.Helper()
+		state, _, err := g.begin(ctx, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		linkedUser, verifier, err := g.consume(ctx, state)
+		if linkedUser != user || len(verifier) < 43 || err != nil {
+			t.Fatalf("invalid state consumption: %v", err)
+		}
+		if _, _, err := g.consume(ctx, state); err == nil {
+			t.Fatal("authorization state was reusable")
+		}
+		return state
+	}
+	revoked := false
+	g.client.Transport = garminTestTransport(func(req *http.Request) (*http.Response, error) {
+		status, body := http.StatusOK, ""
+		switch req.URL.String() {
+		case g.tokenURL:
+			if err := req.ParseForm(); err != nil {
+				t.Fatal(err)
+			}
+			if req.Form.Get("grant_type") != "authorization_code" || req.Form.Get("code") != "approved-code" ||
+				len(req.Form.Get("code_verifier")) < 43 {
+				t.Fatal("invalid token exchange")
+			}
+			body = `{"access_token":"private-token","refresh_token":"refresh","expires_in":86400}`
+		case g.apiURL + "/id":
+			identity, _ := json.Marshal(map[string]string{"userId": garminID})
+			body = string(identity)
+		case g.apiURL + "/permissions":
+			body = `["ACTIVITY_EXPORT"]`
+		case g.apiURL + "/registration":
+			if req.Method != http.MethodDelete || req.Header.Get("Authorization") != "Bearer private-token" {
+				t.Fatal("invalid registration deletion")
+			}
+			revoked, status = true, http.StatusNoContent
+		default:
+			t.Fatal("unexpected provider request")
+		}
+		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	store := newUserExploration("")
+	store.garmin = g
+	server, _ := newAPI(store, func(_ context.Context, token string) userID {
+		if token == "alice" {
+			return alice
+		}
+		return ""
+	})
+	start := httptest.NewRequest(http.MethodPost, garminOAuthPath, nil)
+	start.Header.Set("Authorization", "Bearer alice")
+	started := httptest.NewRecorder()
+	server.ServeHTTP(started, start)
+	if started.Code != http.StatusOK {
+		t.Fatalf("start status = %d: %s", started.Code, started.Body)
+	}
+	var authorization struct{ URL string }
+	if err := json.Unmarshal(started.Body.Bytes(), &authorization); err != nil {
+		t.Fatal(err)
+	}
+	target, err := url.Parse(authorization.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := started.Result().Cookies()
+	if len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly ||
+		cookies[0].Value != target.Query().Get("state") || cookies[0].SameSite != http.SameSiteLaxMode {
+		t.Fatal("missing callback cookie")
+	}
+	callback := httptest.NewRequest(http.MethodGet,
+		garminCallbackPath+"?code=approved-code&state="+cookies[0].Value, nil)
+	callback.AddCookie(cookies[0])
+	finished := httptest.NewRecorder()
+	server.ServeHTTP(finished, callback)
+	if finished.Code != http.StatusSeeOther || finished.Header().Get("Location") != "/?garmin=linked" {
+		t.Fatalf("callback = %d %q: %s", finished.Code, finished.Header().Get("Location"), finished.Body)
+	}
+	finished = httptest.NewRecorder()
+	server.ServeHTTP(finished, callback)
+	if finished.Code != http.StatusBadRequest {
+		t.Fatalf("callback replay = %d", finished.Code)
+	}
+	bobState := consume(bob)
+	if err := g.save(ctx, bob, garminID, bobState, garminTokens{}); !errors.Is(err, errGarminConflict) {
+		t.Fatalf("duplicate Garmin account = %v", err)
+	}
+	if err := g.disconnect(ctx, bob); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.save(ctx, bob, "another-garmin-user", bobState, garminTokens{}); !errors.Is(err, errGarminConflict) {
+		t.Fatalf("callback after disconnection = %v", err)
+	}
+	var encrypted []byte
+	if err := g.db.QueryRowContext(ctx, "SELECT tokens FROM garmin_links WHERE user_id = $1", alice).Scan(&encrypted); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encrypted), "private-token") {
+		t.Fatal("stored access token is plaintext")
+	}
+	if err := g.disconnect(ctx, alice); err != nil || !revoked {
+		t.Fatalf("Garmin registration was not revoked: %v", err)
+	}
+	var linked bool
+	if err := g.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM garmin_links WHERE user_id = $1)", alice).Scan(&linked); err != nil || linked {
+		t.Fatalf("local Garmin registration still exists: %v", err)
+	}
+}

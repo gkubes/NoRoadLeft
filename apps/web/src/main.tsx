@@ -4,6 +4,7 @@ import type { LatLngTuple } from "leaflet";
 import { errorMessage, importWalk, neighborhoodsIn, seattleId, type Neighborhood, type RoadStatus } from "./api";
 import { neighborhoodAt, roadColors, StreetMap, type MapView } from "./StreetMap";
 import { HowItWorksPage, LandingPage, PrivacyPage } from "./PublicPages";
+import { GarminLink, takeGarminResult } from "./GarminLink";
 import "./styles.css";
 
 type Session = { token: string; cityId: string; areas: Neighborhood[] };
@@ -131,6 +132,7 @@ function WalkMap({ session }: { session: Session | null }) {
       <button className="button primary" disabled={!session || importing} onClick={() => fileInput.current?.click()}>
         Import a GPX walk
       </button>
+      {session && <GarminLink token={session.token} />}
       <input ref={fileInput} type="file" accept=".gpx,application/gpx+xml" hidden onChange={upload} />
       <p className="notice" role="status">{notice}</p>
       <p className="notice" role="status">{roadNotice}</p>
@@ -145,9 +147,11 @@ function WalkMap({ session }: { session: Session | null }) {
   </>;
 }
 
+const garminResult = takeGarminResult();
+
 function App() {
   const [session, setSession] = useState<Session | null>(null);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(garminResult);
   const pending = useRef<AbortController | null>(null);
   const accessTitle = useRef<HTMLHeadingElement>(null);
   const disconnected = useRef(false);

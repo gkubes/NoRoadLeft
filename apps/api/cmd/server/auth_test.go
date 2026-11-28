@@ -107,8 +107,14 @@ func TestV1BearerSecuritySchema(t *testing.T) {
 		t.Fatalf("unexpected bearer security scheme: %+v", scheme)
 	}
 	for path, item := range spec.Paths {
-		for _, op := range []*huma.Operation{item.Get, item.Post} {
+		for _, op := range []*huma.Operation{item.Get, item.Post, item.Delete} {
 			if op == nil {
+				continue
+			}
+			if path == garminCallbackPath {
+				if len(op.Security) != 1 || op.Security[0]["garminCallbackCookie"] == nil {
+					t.Fatal("Garmin callback is missing its browser binding")
+				}
 				continue
 			}
 			if len(op.Security) != 1 || op.Responses["401"] == nil {
