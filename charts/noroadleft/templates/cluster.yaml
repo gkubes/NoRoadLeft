@@ -1,7 +1,7 @@
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
-  name: {{ include "noroadleft.fullname" . }}
+  name: {{ include "noroadleft.databaseClusterName" . }}
   labels:
     {{- include "noroadleft.labels" . | nindent 4 }}
 spec:

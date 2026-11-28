@@ -27,6 +27,10 @@ kubectl -n noroadleft create secret generic noroadleft-google-oauth \
 
 Set `googleAuth.existingSecret` if your Secret uses a different name.
 
+New installs create the `noroadleft-backend` and `noroadleft-frontend` Deployments and the `noroadleft-pg` CloudNativePG cluster. Its first PostgreSQL pod is `noroadleft-pg-1`.
+
+Upgrading from the old cluster name initializes a fresh PostgreSQL database.
+
 Render the desired state first, then apply it:
 
 ```sh

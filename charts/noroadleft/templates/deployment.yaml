@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "noroadleft.fullname" . }}
+  name: {{ .Release.Name }}-backend
   labels:
     {{- include "noroadleft.labels" . | nindent 4 }}
 spec:
@@ -63,7 +63,7 @@ spec:
                   optional: true
             {{- end }}
             - name: DATABASE_HOST
-              value: {{ printf "%s-rw" (include "noroadleft.fullname" .) | quote }}
+              value: {{ printf "%s-rw" (include "noroadleft.databaseClusterName" .) | quote }}
             - name: DATABASE_PORT
               value: "5432"
             - name: DATABASE_NAME
