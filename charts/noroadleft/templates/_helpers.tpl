@@ -10,6 +10,10 @@
 {{- end }}
 {{- end }}
 
+{{- define "noroadleft.databaseClusterName" -}}
+{{- .Release.Name }}-pg
+{{- end }}
+
 {{- define "noroadleft.labels" -}}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | quote }}
 app.kubernetes.io/name: {{ include "noroadleft.name" . }}

@@ -8,7 +8,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ $name }}
+  name: {{ .Release.Name }}-frontend
   labels:
     {{- include "noroadleft.labels" . | nindent 4 }}
     app.kubernetes.io/component: web
