@@ -10,7 +10,7 @@ const neighborhood = {
   properties: { name: "Capitol Hill", completionPercent: 25, exploredLengthM: 402, totalEligibleLengthM: 1609 },
 };
 
-test("sign in, locate, import a walk, refresh progress, and disconnect", async ({ page, context }) => {
+test("sign in, locate, import a walk, refresh progress, and sign out", async ({ page, context }) => {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 47.62, longitude: -122.32 });
 
@@ -31,6 +31,7 @@ test("sign in, locate, import a walk, refresh progress, and disconnect", async (
 
   let imported = false;
   let roadPages = 0;
+  let accountDeletes = 0;
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     expect(request.headers().authorization).toBe("Bearer test-token");
@@ -70,6 +71,10 @@ test("sign in, locate, import a walk, refresh progress, and disconnect", async (
       case "/api/v1/activity-imports/walk":
         imported = true;
         return route.fulfill({ json: { status: "completed" } });
+      case "/api/v1/account":
+        expect(request.method()).toBe("DELETE");
+        accountDeletes++;
+        return route.fulfill({ status: 202, json: { status: "accepted" } });
       default:
         throw new Error(`Unexpected request to ${url.pathname}`);
     }
@@ -92,10 +97,36 @@ test("sign in, locate, import a walk, refresh progress, and disconnect", async (
   await expect(page.getByText("50%", { exact: true })).toBeVisible();
   await expect.poll(() => roadPages).toBe(4);
 
-  await page.getByRole("button", { name: "Disconnect" }).click();
+  await page.getByRole("button", { name: "Activities" }).click();
+  await expect(page.getByRole("heading", { name: "Activities" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "walk" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Progress" }).click();
+  await expect(page.getByRole("heading", { name: "Progress" })).toBeVisible();
+  await expect(page.getByText("Neighborhood coverage")).toBeVisible();
+
+  await page.getByRole("button", { name: "Plan" }).click();
+  await expect(page.getByRole("heading", { name: "Plan an outing" })).toBeVisible();
+  await page.getByRole("button", { name: "Generate route" }).click();
+  await expect(page.getByText(/Route generation is not connected/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await expect(page.getByText("Garmin Connect")).toBeVisible();
+
+  await page.getByRole("button", { name: "Map" }).click();
+  await expect(page.getByLabel("Seattle neighborhood")).toBeVisible();
+  await page.getByRole("button", { name: "Sign Out" }).click();
   await expect(page.getByRole("heading", { name: "Open your map" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Walk every street/i })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign in with Google" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await expect.poll(() => accountDeletes).toBe(1);
+  await expect(page.getByText(/Account deletion was requested/)).toBeVisible();
 });
 
 test("public information pages are available before sign in", async ({ page }) => {

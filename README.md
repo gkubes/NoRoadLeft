@@ -54,7 +54,7 @@ npm run dev
 
 Open [http://localhost:5173](http://localhost:5173). Export the same `GOOGLE_OAUTH_CLIENT_ID` in both terminals. The Vite dev server proxies API requests to `http://127.0.0.1:8080`. Set `API_ORIGIN` in the frontend terminal if your API uses a different address.
 
-The Map View covers all 53 Seattle Community Reporting Areas. Choose a neighborhood or tap **My location** to see how much of its eligible street length you’ve walked. The map colors streets as unvisited, partial, or completed. Use **Import a GPX walk** to add a recorded track and refresh your progress.
+The signed-in application includes Map, Activities, Progress, Plan, and Settings workspaces. Map covers all 53 Seattle Community Reporting Areas: choose a neighborhood or tap **My location** to see eligible street coverage, inspect completed/partial/unvisited roads, and import a GPX walk. Activities lists GPX imports made during the current browser session, while Progress summarizes the latest neighborhood data from the API. Plan captures route preferences and shows an illustrative preview; route generation remains disabled until a routing endpoint is available. Settings links to privacy controls and can request account deletion.
 
 The browser holds credentials in memory for the open session. For Google sign-in, add the frontend URL’s origin to the Google OAuth web client’s authorized JavaScript origins. Browser location requires HTTPS or localhost. [Google Sign-In setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
 
