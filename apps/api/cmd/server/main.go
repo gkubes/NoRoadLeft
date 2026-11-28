@@ -16,7 +16,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-func newServer(state *apiState, verify bearerVerifier) *echo.Echo {
+func newServer(store *userExploration, verify bearerVerifier) *echo.Echo {
 	e := echo.New()
 
 	e.Use(middleware.RequestID())
@@ -27,17 +27,17 @@ func newServer(state *apiState, verify bearerVerifier) *echo.Echo {
 	e.Use(echoprometheus.NewMiddlewareWithConfig(echoprometheus.MiddlewareConfig{Subsystem: "noroadleft", Registerer: registry}))
 	e.GET("/metrics", echoprometheus.NewHandlerWithConfig(echoprometheus.HandlerConfig{Gatherer: registry}))
 
-	apiMux, _ := newAPI(state, verify)
+	apiMux, _ := newAPI(store, verify)
 	e.Any("/*", echo.WrapHandler(apiMux))
 
 	return e
 }
 
 // Mount Huma's net/http adapter behind Echo v5.
-func newAPI(state *apiState, verify bearerVerifier) (*http.ServeMux, huma.API) {
+func newAPI(store *userExploration, verify bearerVerifier) (*http.ServeMux, huma.API) {
 	mux := http.NewServeMux()
 	api := humago.New(mux, huma.DefaultConfig("NoRoadLeft API", "0.1.0"))
-	registerV1(api, state, verify)
+	registerV1(api, store, verify)
 	return mux, api
 }
 
@@ -55,27 +55,49 @@ func main() {
 		}
 		return
 	}
-	state, err := loadExploration(os.Getenv("EXPLORATION_FILE"))
-	if err != nil {
-		logger.Error("cannot load exploration state", "error", err)
-		os.Exit(1)
-	}
 	googleClientID := strings.TrimSpace(os.Getenv("GOOGLE_OAUTH_CLIENT_ID"))
-	verify, err := configureBearer(googleClientID, os.Getenv("GOOGLE_ALLOWED_SUBJECT"), os.Getenv("API_TOKEN"))
+	allowedSubject := strings.TrimSpace(os.Getenv("GOOGLE_ALLOWED_SUBJECT"))
+	verify, err := configureBearer(googleClientID, allowedSubject, os.Getenv("API_TOKEN"))
 	if err != nil {
 		logger.Error("cannot configure authentication", "error", err)
 		os.Exit(1)
 	}
-	if key := strings.TrimSpace(os.Getenv("GARMIN_PERSONAL_API_KEY")); key != "" {
-		if state.path == "" {
-			logger.Error("Garmin sync requires EXPLORATION_FILE for persistent imports")
+	ownerSubject := strings.TrimSpace(os.Getenv("EXPLORATION_OWNER_SUBJECT"))
+	if ownerSubject == "" {
+		ownerSubject = allowedSubject
+	}
+	var owner userID
+	switch {
+	case googleClientID == "" && ownerSubject != "":
+		logger.Error("EXPLORATION_OWNER_SUBJECT requires GOOGLE_OAUTH_CLIENT_ID")
+		os.Exit(1)
+	case googleClientID == "":
+		owner = localUser
+	case ownerSubject != "":
+		owner = identityUser(googleIssuer, ownerSubject)
+	}
+	path := os.Getenv("EXPLORATION_FILE")
+	garminKey := strings.TrimSpace(os.Getenv("GARMIN_PERSONAL_API_KEY"))
+	if garminKey != "" && (path == "" || owner == "" || (allowedSubject != "" && ownerSubject != allowedSubject)) {
+		logger.Error("Garmin sync requires EXPLORATION_FILE and an explicit, permitted owner in Google mode")
+		os.Exit(1)
+	}
+	store, err := openUserExploration(path, owner)
+	if err != nil {
+		logger.Error("cannot load exploration state", "error", err)
+		os.Exit(1)
+	}
+	if garminKey != "" {
+		state, err := store.forUser(owner)
+		if err != nil {
+			logger.Error("cannot load Garmin owner's exploration state", "error", err)
 			os.Exit(1)
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		go newGarminSync(key).run(ctx, state, logger)
+		go newGarminSync(garminKey).run(ctx, state, logger)
 	}
-	server := newServer(state, verify)
+	server := newServer(store, verify)
 	registerBrowser(server, googleClientID)
 	address := "127.0.0.1:8080"
 	if configured := os.Getenv("HTTP_ADDR"); configured != "" {

@@ -165,5 +165,10 @@ func testServer(t *testing.T) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newServer(state, staticBearer("test-token"))
+	return newServer(testUserExploration(state), staticBearer("test-token"))
+}
+
+func testUserExploration(state *apiState) *userExploration {
+	state.Owner = localUser
+	return &userExploration{states: map[userID]*apiState{localUser: state}}
 }

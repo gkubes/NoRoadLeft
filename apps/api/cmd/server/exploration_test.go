@@ -103,7 +103,7 @@ func TestWalkUpdatesLengthWeightedProgressAndSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := newServer(state, staticBearer("test-token"))
+	server := newServer(testUserExploration(state), staticBearer("test-token"))
 	view := func(server http.Handler) neighborhoodProperties {
 		response := v1Request(t, server, http.MethodGet, capitolHillPath, nil, "")
 		return decodeResponse[struct {
@@ -140,7 +140,7 @@ func TestWalkUpdatesLengthWeightedProgressAndSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result := view(newServer(reloaded, staticBearer("test-token"))); result != after {
+	if result := view(newServer(testUserExploration(reloaded), staticBearer("test-token"))); result != after {
 		t.Fatalf("progress changed after restart: %+v", result)
 	}
 	if duplicateRecord, duplicate := reloaded.beginImport(hash, track); !duplicate || duplicateRecord.ID != completed.ID {

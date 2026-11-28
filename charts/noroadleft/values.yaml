@@ -16,7 +16,7 @@ image:
   tag: ""
 
 googleAuth:
-  # -- Existing Secret containing GOOGLE_OAUTH_CLIENT_ID and GOOGLE_ALLOWED_SUBJECT. Leave empty to use API-token authentication.
+  # -- Existing Secret containing GOOGLE_OAUTH_CLIENT_ID and optionally GOOGLE_ALLOWED_SUBJECT and EXPLORATION_OWNER_SUBJECT. Leave empty to use API-token authentication.
   existingSecret: ""
 
 # -- Additional image pull Secrets for the NoRoadLeft API Pod.

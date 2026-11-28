@@ -60,6 +60,13 @@ spec:
                 secretKeyRef:
                   name: {{ . | quote }}
                   key: GOOGLE_ALLOWED_SUBJECT
+                  optional: true
+            - name: EXPLORATION_OWNER_SUBJECT
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: EXPLORATION_OWNER_SUBJECT
+                  optional: true
             {{- end }}
             - name: DATABASE_HOST
               value: {{ printf "%s-rw" (include "noroadleft.fullname" .) | quote }}

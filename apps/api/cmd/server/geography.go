@@ -207,8 +207,8 @@ func (area *area) listRoads(in *roadsInput, coverage map[string][]interval) (fea
 	return result, nil
 }
 
-func roadETag(in *roadsInput, revision uint64) string {
-	key := fmt.Sprintf("%s/%s/%s/%d/%s/%v/%d/%s", seattle.RoadDataRevision, seattle.BoundaryDataRevision,
-		in.NeighborhoodID, revision, in.BBox, in.Status, in.Limit, in.Cursor)
+func roadETag(in *roadsInput, user userID, revision uint64) string {
+	key := fmt.Sprintf("%s/%s/%s/%s/%d/%s/%v/%d/%s", seattle.RoadDataRevision, seattle.BoundaryDataRevision,
+		in.NeighborhoodID, user, revision, in.BBox, in.Status, in.Limit, in.Cursor)
 	return fmt.Sprintf("W/\"%x\"", sha256.Sum256([]byte(key)))
 }

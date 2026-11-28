@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -17,7 +18,17 @@ import (
 const googleIssuer = "https://accounts.google.com"
 const googleJWKSURL = "https://www.googleapis.com/oauth2/v3/certs"
 
-type bearerVerifier func(context.Context, string) bool
+type userID string
+
+type authenticatedUserKey struct{}
+
+const localUser userID = "local"
+
+func identityUser(issuer, subject string) userID {
+	return userID(fmt.Sprintf("%x", sha256.Sum256([]byte(issuer+"\x00"+subject))))
+}
+
+type bearerVerifier func(context.Context, string) userID
 
 func configureBearer(clientID, subject, apiToken string) (bearerVerifier, error) {
 	clientID = strings.TrimSpace(clientID)
@@ -28,8 +39,8 @@ func configureBearer(clientID, subject, apiToken string) (bearerVerifier, error)
 		}
 		return staticBearer(apiToken), nil
 	}
-	if clientID == "" || subject == "" {
-		return nil, errors.New("Google authentication requires both GOOGLE_OAUTH_CLIENT_ID and GOOGLE_ALLOWED_SUBJECT")
+	if clientID == "" {
+		return nil, errors.New("GOOGLE_ALLOWED_SUBJECT requires GOOGLE_OAUTH_CLIENT_ID")
 	}
 
 	ctx := oidc.ClientContext(context.Background(), &http.Client{Timeout: 5 * time.Second})
@@ -39,18 +50,23 @@ func configureBearer(clientID, subject, apiToken string) (bearerVerifier, error)
 
 func staticBearer(token string) bearerVerifier {
 	expected := sha256.Sum256([]byte(token))
-	return func(_ context.Context, token string) bool {
+	return func(_ context.Context, token string) userID {
 		actual := sha256.Sum256([]byte(token))
-		return subtle.ConstantTimeCompare(actual[:], expected[:]) == 1
+		if subtle.ConstantTimeCompare(actual[:], expected[:]) == 1 {
+			return localUser
+		}
+		return ""
 	}
 }
 
 func googleBearer(clientID, subject string, keys oidc.KeySet) bearerVerifier {
 	verifier := oidc.NewVerifier(googleIssuer, keys, &oidc.Config{ClientID: clientID})
-	return func(ctx context.Context, token string) bool {
+	return func(ctx context.Context, token string) userID {
 		idToken, err := verifier.Verify(ctx, token)
-		// The current exploration store belongs to a single account.
-		return err == nil && idToken.Subject == subject && len(idToken.Audience) == 1
+		if err != nil || idToken.Subject == "" || len(idToken.Audience) != 1 || (subject != "" && idToken.Subject != subject) {
+			return ""
+		}
+		return identityUser(googleIssuer, idToken.Subject)
 	}
 }
 
@@ -60,9 +76,13 @@ func requireBearer(api huma.API, verify bearerVerifier) func(huma.Context, func(
 		headers := request.Header.Values("Authorization")
 		if len(headers) == 1 && verify != nil {
 			fields := strings.Fields(headers[0])
-			if len(fields) == 2 && strings.EqualFold(fields[0], "Bearer") && verify(ctx.Context(), fields[1]) {
-				next(ctx)
-				return
+			if len(fields) == 2 && strings.EqualFold(fields[0], "Bearer") {
+				if user := verify(ctx.Context(), fields[1]); user != "" {
+					// Keep Huma's adapter context available to the upload middleware.
+					*request = *request.WithContext(context.WithValue(request.Context(), authenticatedUserKey{}, user))
+					next(ctx)
+					return
+				}
 			}
 		}
 		ctx.SetHeader("WWW-Authenticate", "Bearer")

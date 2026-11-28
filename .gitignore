@@ -1,6 +1,8 @@
 apps/api/bin/
 /exploration.json
 /apps/api/exploration.json
+/exploration.json.users/
+/apps/api/exploration.json.users/
 *.gpx
 .exploration-*
 .env

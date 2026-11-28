@@ -66,9 +66,11 @@ cd apps/api
 EXPLORATION_FILE=exploration.json go run ./cmd/server
 ```
 
-The service binds to `127.0.0.1:8080` by default. It uses a bundled Seattle road and boundary snapshot and a single account. `EXPLORATION_FILE` points to a writable file for completed imports and derived street coverage. An unset variable gives the process an in-memory account. Set `API_TOKEN` to a private value when making the API reachable from another device. The default `local-token` is for loopback development.
+The service binds to `127.0.0.1:8080` by default and uses a bundled Seattle road and boundary snapshot. Set `EXPLORATION_FILE` to a path on writable persistent storage. New Google accounts save completed imports and street coverage in separate files under `<EXPLORATION_FILE>.users`. Local API-token mode uses the base file. With no path set, progress lasts for the lifetime of the process. Set `API_TOKEN` to a private value when making the API reachable from another device. The default `local-token` is for loopback development.
 
-To enable Google authentication, set both `GOOGLE_OAUTH_CLIENT_ID` to the Google OAuth web client ID used by the sign-in client and `GOOGLE_ALLOWED_SUBJECT` to the account owner's Google ID token `sub` claim. The API requires both settings at startup if either is supplied. With Google authentication enabled, send the Google OpenID Connect ID token as `Authorization: Bearer <id_token>` over HTTPS. The API verifies the signature against Google's signing keys and checks the issuer, audience, expiry, and allowed subject. Only the configured Google account can access the server's exploration data. API-token authentication is available when both Google settings are unset.
+Set `GOOGLE_OAUTH_CLIENT_ID` to the OAuth web client ID used by the sign-in client. Send the Google OpenID Connect ID token as `Authorization: Bearer <id_token>` over HTTPS. The API verifies the token and identifies the account by its verified issuer and subject. Set `GOOGLE_ALLOWED_SUBJECT` to restrict access to a single Google account. Leave it unset to admit any Google account with a valid token for the configured client. API-token mode represents one local user and is available when both Google settings are unset.
+
+When enabling multiple Google accounts on an existing single-account deployment, set `EXPLORATION_OWNER_SUBJECT` to the previous `GOOGLE_ALLOWED_SUBJECT` before removing the restriction. The server binds the existing base file to that account and records the owner in the file. An unassigned base file requires an explicit owner in Google mode. For backups, retain the base file and its sibling directory together. Run one API process per exploration path.
 
 To build a standalone API binary:
 
@@ -92,10 +94,10 @@ From `apps/api`, run `go test -race ./...` and `go vet ./...`. Format Go code wi
 ### Garmin Connect automatic walk import
 
 1. Sign in to Garmin Connect Web and create a [Garmin Personal API key](https://developer.garmin.com/gc-developer-program/personal/personal-api/).
-2. Set `GARMIN_PERSONAL_API_KEY` in the API server's environment using your local secret store or hosting provider's secret settings. Set `EXPLORATION_FILE` to a writable path on persistent storage.
+2. Set `GARMIN_PERSONAL_API_KEY` in the API server's environment using your local secret store or hosting provider's secret settings. Set `EXPLORATION_FILE` to a writable path on persistent storage. In Google mode, set `EXPLORATION_OWNER_SUBJECT` or retain `GOOGLE_ALLOWED_SUBJECT` to identify the account receiving Garmin imports.
 3. Restart the API server and sync a GPS walk from your Garmin device to Garmin Connect. The API logs a count when it saves new imports and reports sync errors without logging credentials or GPS tracks.
 
-The single-account server checks the latest 100 Garmin activities at startup and every 15 minutes, including walking, speed walking, and hiking activities with a usable GPS track. Garmin activity IDs prevent repeat imports across restarts. Coverage is merged with your existing exploration progress. Garmin sync keeps original activity files in memory and saves the same matched street data as a manual import. The FIT decoder is provided by [FIT SDK for Go](https://github.com/muktihari/fit) under the BSD 3-Clause License.
+The server checks the configured Garmin account's latest 100 activities at startup and every 15 minutes, including walking, speed walking, and hiking activities with a usable GPS track. Garmin activity IDs prevent repeat imports across restarts. Coverage is merged with your existing exploration progress. Garmin sync keeps original activity files in memory and saves the same matched street data as a manual import. The FIT decoder is provided by [FIT SDK for Go](https://github.com/muktihari/fit) under the BSD 3-Clause License.
 
 To disconnect, remove `GARMIN_PERSONAL_API_KEY` from the server environment and restart. You can also revoke the key in Garmin Connect Web. Previously imported walks stay in your exploration file.
 

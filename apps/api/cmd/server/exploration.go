@@ -23,6 +23,7 @@ type importRecord struct {
 }
 
 type explorationSnapshot struct {
+	Owner            userID `json:",omitempty"`
 	RoadDataRevision string
 	Revision         uint64
 	Coverage         map[string][]interval

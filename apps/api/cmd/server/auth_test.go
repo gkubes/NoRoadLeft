@@ -28,7 +28,8 @@ func TestGoogleBearerProtectsV1(t *testing.T) {
 	const clientID = "test.apps.googleusercontent.com"
 	const owner = "123456789"
 	keys := &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{&key.PublicKey}}
-	mux, _ := newAPI(&apiState{}, googleBearer(clientID, owner, keys))
+	mux, _ := newAPI(nil, googleBearer(clientID, owner, keys))
+	multiUserMux, _ := newAPI(nil, googleBearer(clientID, "", keys))
 
 	for _, tc := range []struct {
 		name   string
@@ -55,10 +56,13 @@ func TestGoogleBearerProtectsV1(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertBearerStatus(t, mux, tc.status, "Bearer "+token)
+			if tc.name == "different account" {
+				assertBearerStatus(t, multiUserMux, http.StatusOK, "Bearer "+token)
+			}
 			if tc.name == "valid" {
 				assertBearerStatus(t, mux, http.StatusUnauthorized, "Bearer "+token, "Bearer "+token)
 				untrustedKeys := &oidc.StaticKeySet{}
-				untrustedMux, _ := newAPI(&apiState{}, googleBearer(clientID, owner, untrustedKeys))
+				untrustedMux, _ := newAPI(nil, googleBearer(clientID, owner, untrustedKeys))
 				assertBearerStatus(t, untrustedMux, http.StatusUnauthorized, "Bearer "+token)
 			}
 		})
@@ -85,7 +89,7 @@ func assertBearerStatus(t *testing.T, handler http.Handler, status int, authoriz
 }
 
 func TestConfigureBearer(t *testing.T) {
-	for _, pair := range [][2]string{{"client-id", ""}, {"", "owner"}} {
+	for _, pair := range [][2]string{{"", "owner"}} {
 		if _, err := configureBearer(pair[0], pair[1], "static-token"); err == nil {
 			t.Fatalf("accepted incomplete Google configuration %q", pair)
 		}
@@ -94,7 +98,7 @@ func TestConfigureBearer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if verify(context.Background(), "static-token") || verify(context.Background(), "local-token") {
+	if verify(context.Background(), "static-token") != "" || verify(context.Background(), "local-token") != "" {
 		t.Fatal("Google authentication accepted an API token")
 	}
 }

@@ -193,7 +193,7 @@ func notFoundID(id, want string) error {
 	}
 	return nil
 }
-func registerV1(api huma.API, state *apiState, verify bearerVerifier) {
+func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 	api.OpenAPI().Components.SecuritySchemes = map[string]*huma.SecurityScheme{"bearerAuth": {Type: "http", Scheme: "bearer", Description: "Google OpenID Connect ID token in Google mode, or the configured API token in API-token mode."}}
 	secure := func(op huma.Operation) huma.Operation {
 		op.Security = []map[string][]string{{"bearerAuth": {}}}
@@ -222,13 +222,17 @@ func registerV1(api huma.API, state *apiState, verify bearerVerifier) {
 		out.Body.Revisions = seattle.Revisions
 		return &out, nil
 	})
-	huma.Register(api, secure(huma.Operation{OperationID: "list-city-neighborhoods", Method: http.MethodGet, Path: "/api/v1/cities/{cityId}/neighborhoods", Summary: "List neighborhood boundaries and progress", Description: "Bounding box coordinates must be ordered and within WGS84 bounds.", Tags: []string{"neighborhoods"}}), func(_ context.Context, in *neighborhoodsInput) (*struct {
+	huma.Register(api, secure(huma.Operation{OperationID: "list-city-neighborhoods", Errors: []int{http.StatusInternalServerError}, Method: http.MethodGet, Path: "/api/v1/cities/{cityId}/neighborhoods", Summary: "List neighborhood boundaries and progress", Description: "Bounding box coordinates must be ordered and within WGS84 bounds.", Tags: []string{"neighborhoods"}}), func(ctx context.Context, in *neighborhoodsInput) (*struct {
 		Body featureCollection[neighborhoodFeature]
 	}, error) {
 		if err := notFoundID(in.CityID, seattleID); err != nil {
 			return nil, err
 		}
 		box, err := parseBounds(in.BBox)
+		if err != nil {
+			return nil, err
+		}
+		state, err := store.forRequest(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -245,7 +249,7 @@ func registerV1(api huma.API, state *apiState, verify bearerVerifier) {
 			Body featureCollection[neighborhoodFeature]
 		}{Body: collection(features)}, nil
 	})
-	huma.Register(api, secure(huma.Operation{OperationID: "get-neighborhood", Method: http.MethodGet, Path: "/api/v1/neighborhoods/{neighborhoodId}", Summary: "Get a neighborhood boundary and progress", Tags: []string{"neighborhoods"}}), func(_ context.Context, in *neighborhoodInput) (*struct {
+	huma.Register(api, secure(huma.Operation{OperationID: "get-neighborhood", Errors: []int{http.StatusInternalServerError}, Method: http.MethodGet, Path: "/api/v1/neighborhoods/{neighborhoodId}", Summary: "Get a neighborhood boundary and progress", Tags: []string{"neighborhoods"}}), func(ctx context.Context, in *neighborhoodInput) (*struct {
 		Body struct {
 			Feature neighborhoodFeature `json:"feature"`
 			Revisions
@@ -261,16 +265,24 @@ func registerV1(api huma.API, state *apiState, verify bearerVerifier) {
 				Revisions
 			}
 		}{}
+		state, err := store.forRequest(ctx)
+		if err != nil {
+			return nil, err
+		}
 		state.mu.RLock()
 		defer state.mu.RUnlock()
 		out.Body.Feature = area.feature(state.Coverage)
 		out.Body.Revisions = seattle.Revisions
 		return out, nil
 	})
-	huma.Register(api, secure(huma.Operation{OperationID: "list-neighborhood-roads", Method: http.MethodGet, Path: "/api/v1/neighborhoods/{neighborhoodId}/roads", Summary: "List road segments and exploration state", Description: "Bounding box coordinates must be ordered and within WGS84 bounds. Use the cursor returned for this neighborhood.", Responses: map[string]*huma.Response{"304": {Description: "Road collection unchanged."}}, Tags: []string{"roads"}}), func(_ context.Context, in *roadsInput) (*roadsResponse, error) {
+	huma.Register(api, secure(huma.Operation{OperationID: "list-neighborhood-roads", Errors: []int{http.StatusInternalServerError}, Method: http.MethodGet, Path: "/api/v1/neighborhoods/{neighborhoodId}/roads", Summary: "List road segments and exploration state", Description: "Bounding box coordinates must be ordered and within WGS84 bounds. Use the cursor returned for this neighborhood.", Responses: map[string]*huma.Response{"304": {Description: "Road collection unchanged."}}, Tags: []string{"roads"}}), func(ctx context.Context, in *roadsInput) (*roadsResponse, error) {
 		area := seattle.areas[in.NeighborhoodID]
 		if area == nil {
 			return nil, huma.Error404NotFound("neighborhood not found")
+		}
+		state, err := store.forRequest(ctx)
+		if err != nil {
+			return nil, err
 		}
 		state.mu.RLock()
 		defer state.mu.RUnlock()
@@ -278,7 +290,7 @@ func registerV1(api huma.API, state *apiState, verify bearerVerifier) {
 		if err != nil {
 			return nil, err
 		}
-		etag := roadETag(in, state.Revision)
+		etag := roadETag(in, state.Owner, state.Revision)
 		for _, tag := range strings.Split(in.IfNoneMatch, ",") {
 			tag = strings.TrimSpace(tag)
 			if tag == "*" || strings.TrimPrefix(tag, "W/") == strings.TrimPrefix(etag, "W/") {
@@ -287,7 +299,11 @@ func registerV1(api huma.API, state *apiState, verify bearerVerifier) {
 		}
 		return &roadsResponse{Status: http.StatusOK, ETag: etag, CacheControl: "private, no-cache", Body: body}, nil
 	})
-	huma.Register(api, secure(huma.Operation{OperationID: "create-activity-import", Method: http.MethodPost, Path: "/api/v1/activity-imports", Summary: "Upload a GPX activity", Tags: []string{"activity-imports"}, DefaultStatus: http.StatusAccepted, Errors: []int{http.StatusRequestEntityTooLarge, http.StatusTooManyRequests}, Description: "Upload one GPX track file up to 25 MiB and 250,000 points. The file must have a track segment with at least two distinct WGS84 points. When present, times must be RFC 3339 and in recording order."}), func(_ context.Context, in *importInput) (*importResponse, error) {
+	huma.Register(api, secure(huma.Operation{OperationID: "create-activity-import", Method: http.MethodPost, Path: "/api/v1/activity-imports", Summary: "Upload a GPX activity", Tags: []string{"activity-imports"}, DefaultStatus: http.StatusAccepted, Errors: []int{http.StatusRequestEntityTooLarge, http.StatusTooManyRequests, http.StatusInternalServerError}, Description: "Upload one GPX track file up to 25 MiB and 250,000 points. The file must have a track segment with at least two distinct WGS84 points. When present, times must be RFC 3339 and in recording order."}), func(ctx context.Context, in *importInput) (*importResponse, error) {
+		state, err := store.forRequest(ctx)
+		if err != nil {
+			return nil, err
+		}
 		file := in.RawBody.Data().File
 		defer file.Close()
 		if file.Size > maxGPXBytes {
@@ -319,7 +335,11 @@ func registerV1(api huma.API, state *apiState, verify bearerVerifier) {
 	duplicateResponse := *importOperation.Responses["202"]
 	duplicateResponse.Description = "The normalized track has already been submitted."
 	importOperation.Responses["200"] = &duplicateResponse
-	huma.Register(api, secure(huma.Operation{OperationID: "get-activity-import", Method: http.MethodGet, Path: "/api/v1/activity-imports/{importId}", Summary: "Get GPX import status", Tags: []string{"activity-imports"}}), func(_ context.Context, in *importStatusInput) (*importStatusResponse, error) {
+	huma.Register(api, secure(huma.Operation{OperationID: "get-activity-import", Errors: []int{http.StatusInternalServerError}, Method: http.MethodGet, Path: "/api/v1/activity-imports/{importId}", Summary: "Get GPX import status", Tags: []string{"activity-imports"}}), func(ctx context.Context, in *importStatusInput) (*importStatusResponse, error) {
+		state, err := store.forRequest(ctx)
+		if err != nil {
+			return nil, err
+		}
 		record, ok := state.getImport(in.ImportID)
 		if !ok {
 			return nil, huma.Error404NotFound("activity import not found")
@@ -333,7 +353,11 @@ func registerV1(api huma.API, state *apiState, verify bearerVerifier) {
 		}
 		return out, nil
 	})
-	huma.Register(api, secure(huma.Operation{OperationID: "get-activity", Method: http.MethodGet, Path: "/api/v1/activities/{activityId}", Summary: "Get activity result", Tags: []string{"activities"}}), func(_ context.Context, in *activityInput) (*activityResponse, error) {
+	huma.Register(api, secure(huma.Operation{OperationID: "get-activity", Errors: []int{http.StatusInternalServerError}, Method: http.MethodGet, Path: "/api/v1/activities/{activityId}", Summary: "Get activity result", Tags: []string{"activities"}}), func(ctx context.Context, in *activityInput) (*activityResponse, error) {
+		state, err := store.forRequest(ctx)
+		if err != nil {
+			return nil, err
+		}
 		record, ok := state.getImport(in.ActivityID)
 		if !ok {
 			return nil, huma.Error404NotFound("activity not found")
@@ -347,9 +371,13 @@ func registerV1(api huma.API, state *apiState, verify bearerVerifier) {
 		out.Body.AffectedNeighborhoods = append([]string{}, record.NeighborhoodIDs...)
 		return out, nil
 	})
-	huma.Register(api, secure(huma.Operation{OperationID: "get-activity-matched-roads", Method: http.MethodGet, Path: "/api/v1/activities/{activityId}/matched-roads", Summary: "Get accepted matched road geometry", Tags: []string{"activities"}}), func(_ context.Context, in *activityInput) (*struct {
+	huma.Register(api, secure(huma.Operation{OperationID: "get-activity-matched-roads", Errors: []int{http.StatusInternalServerError}, Method: http.MethodGet, Path: "/api/v1/activities/{activityId}/matched-roads", Summary: "Get accepted matched road geometry", Tags: []string{"activities"}}), func(ctx context.Context, in *activityInput) (*struct {
 		Body featureCollection[roadFeature]
 	}, error) {
+		state, err := store.forRequest(ctx)
+		if err != nil {
+			return nil, err
+		}
 		record, ok := state.getImport(in.ActivityID)
 		if !ok {
 			return nil, huma.Error404NotFound("activity not found")
