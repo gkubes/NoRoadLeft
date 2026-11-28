@@ -15,6 +15,10 @@ image:
   # -- Immutable image tag, or a digest beginning with `@sha256:`. Never use `latest`.
   tag: ""
 
+googleAuth:
+  # -- Existing Secret containing GOOGLE_OAUTH_CLIENT_ID and GOOGLE_ALLOWED_SUBJECT. Leave empty to use API-token authentication.
+  existingSecret: ""
+
 # -- Additional image pull Secrets for the NoRoadLeft API Pod.
 imagePullSecrets: []
 

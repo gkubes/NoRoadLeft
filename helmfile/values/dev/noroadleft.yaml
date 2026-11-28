@@ -9,6 +9,9 @@ image:
   repository: gkubes/noroadleft
   tag: latest
 
+googleAuth:
+  existingSecret: noroadleft-google-oauth
+
 database:
   existingSecret: noroadleft-db-auth
   storage:

@@ -18,6 +18,15 @@ kubectl -n noroadleft create secret generic noroadleft-db-auth \
   --from-literal=password='use-a-long-random-password'
 ```
 
+The dev values enable Google sign-in using the `noroadleft-google-oauth` Secret in the same namespace. Create it before synchronizing using a local env file with `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_ALLOWED_SUBJECT`.
+
+```sh
+kubectl -n noroadleft create secret generic noroadleft-google-oauth \
+  --from-env-file=/path/to/google-oauth.env
+```
+
+Set `googleAuth.existingSecret` to an empty string to use API-token authentication.
+
 Render the desired state first, then apply it:
 
 ```sh
@@ -26,3 +35,21 @@ helmfile --file helmfile/helmfile.yaml.gotmpl --environment dev sync
 ```
 
 The development hostname is `localhost` and uses HTTP. Update the host, TLS configuration, image tag, and storage class in `values/dev/` before using a real domain or production cluster.
+
+## Cloudflare Tunnel
+
+For a remotely managed Cloudflare Tunnel, run the connector in the NoRoadLeft namespace. Create a tunnel in Cloudflare and enter its connector token at a local terminal prompt. The command below uses Bash and passes the token to Kubernetes over stdin.
+
+```bash
+read -rsp 'Cloudflare tunnel token: ' tunnel_token
+printf '\n'
+if [ -n "$tunnel_token" ]; then
+  printf '%s' "$tunnel_token" |
+    kubectl -n noroadleft create secret generic cloudflared-tunnel --from-file=token=/dev/stdin
+fi
+unset tunnel_token
+kubectl apply --server-side -f helmfile/cloudflared/deployment.yaml
+kubectl -n noroadleft rollout status deployment/cloudflared --timeout=120s
+```
+
+On a k3s host with no standalone `kubectl`, use `k3s kubectl` with your cluster kubeconfig. In Cloudflare, add a published application route to the tunnel. To connect directly to the NoRoadLeft API, use `http://noroadleft-noroadleft.noroadleft.svc.cluster.local:8080` on a cluster with the default DNS suffix. Verify the published hostname at `/openapi.json`. To require browser sign-in, configure Cloudflare Access for that hostname before publishing the route.

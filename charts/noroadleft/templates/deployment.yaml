@@ -49,6 +49,18 @@ spec:
           env:
             - name: HTTP_ADDR
               value: ":8080"
+            {{- with .Values.googleAuth.existingSecret }}
+            - name: GOOGLE_OAUTH_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: GOOGLE_OAUTH_CLIENT_ID
+            - name: GOOGLE_ALLOWED_SUBJECT
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: GOOGLE_ALLOWED_SUBJECT
+            {{- end }}
             - name: DATABASE_HOST
               value: {{ printf "%s-rw" (include "noroadleft.fullname" .) | quote }}
             - name: DATABASE_PORT

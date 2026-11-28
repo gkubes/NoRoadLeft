@@ -132,6 +132,15 @@
         }
       }
     },
+    "googleAuth": {
+      "type": "object",
+      "properties": {
+        "existingSecret": {
+          "description": "Existing Secret containing GOOGLE_OAUTH_CLIENT_ID and GOOGLE_ALLOWED_SUBJECT. Leave empty to use API-token authentication.",
+          "type": "string"
+        }
+      }
+    },
     "image": {
       "type": "object",
       "properties": {
