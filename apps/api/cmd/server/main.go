@@ -80,7 +80,6 @@ func main() {
 		go newGarminSync(key).run(ctx, state, logger)
 	}
 	server := newServer(store, verify)
-	registerBrowser(server, googleClientID)
 	address := "127.0.0.1:8080"
 	if configured := os.Getenv("HTTP_ADDR"); configured != "" {
 		address = configured

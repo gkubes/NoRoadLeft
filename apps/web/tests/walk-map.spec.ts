@@ -1,0 +1,99 @@
+import { expect, test } from "@playwright/test";
+
+const neighborhood = {
+  type: "Feature",
+  id: "capitol-hill",
+  geometry: {
+    type: "MultiPolygon",
+    coordinates: [[[[-122.33, 47.61], [-122.30, 47.61], [-122.30, 47.64], [-122.33, 47.64], [-122.33, 47.61]]]],
+  },
+  properties: { name: "Capitol Hill", completionPercent: 25, exploredLengthM: 402, totalEligibleLengthM: 1609 },
+};
+
+test("sign in, locate, import a walk, refresh progress, and disconnect", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 47.62, longitude: -122.32 });
+
+  await page.route("https://accounts.google.com/gsi/client", (route) => route.fulfill({
+    contentType: "application/javascript",
+    body: `
+      window.google = {accounts: {id: {
+        initialize({callback}) { this.signIn = callback; },
+        renderButton(container) {
+          const button = document.createElement("button");
+          button.textContent = "Sign in with Google";
+          button.onclick = () => this.signIn({credential: "test-token"});
+          container.append(button);
+        }
+      }}};
+    `,
+  }));
+
+  let imported = false;
+  let roadPages = 0;
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request();
+    expect(request.headers().authorization).toBe("Bearer test-token");
+    const url = new URL(request.url());
+    switch (url.pathname) {
+      case "/api/v1/cities":
+        return route.fulfill({ json: { items: [{ slug: "seattle-wa", id: "seattle" }] } });
+      case "/api/v1/cities/seattle/neighborhoods":
+        return route.fulfill({ json: {
+          type: "FeatureCollection",
+          features: [{
+            ...neighborhood,
+            properties: {
+              ...neighborhood.properties,
+              completionPercent: imported ? 50 : 25,
+            },
+          }],
+        } });
+      case "/api/v1/neighborhoods/capitol-hill/roads":
+        roadPages++;
+        return route.fulfill({ json: {
+          type: "FeatureCollection",
+          features: [{
+            type: "Feature",
+            geometry: {
+              type: "LineString",
+              coordinates: [[-122.325, 47.62], [-122.315, 47.63]],
+            },
+            properties: { name: "Test Street", status: "completed" },
+          }],
+          nextCursor: url.searchParams.has("cursor") ? undefined : "second-page",
+        } });
+      case "/api/v1/activity-imports":
+        expect(request.method()).toBe("POST");
+        expect(request.postData()).toContain('filename="walk.gpx"');
+        return route.fulfill({ status: 202, json: { id: "walk", duplicate: false } });
+      case "/api/v1/activity-imports/walk":
+        imported = true;
+        return route.fulfill({ json: { status: "completed" } });
+      default:
+        throw new Error(`Unexpected request to ${url.pathname}`);
+    }
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in with Google" }).click();
+  await expect(page.getByLabel("Seattle neighborhood")).toHaveValue("capitol-hill");
+  await expect(page.getByText("25%", { exact: true })).toBeVisible();
+  await expect.poll(() => roadPages).toBe(2);
+  await expect(page.locator(".leaflet-roads-pane canvas")).toBeVisible();
+
+  await page.getByRole("button", { name: "My location" }).click();
+  await expect(page.locator(".leaflet-location-pane canvas")).toBeVisible();
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "walk.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from("<gpx/>"),
+  });
+  await expect(page.getByText("Walk imported. Progress updated.")).toBeVisible();
+  await expect(page.getByText("50%", { exact: true })).toBeVisible();
+  await expect.poll(() => roadPages).toBe(4);
+
+  await page.getByRole("button", { name: "Disconnect" }).click();
+  await expect(page.getByRole("heading", { name: "Open your map" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
+  await expect(page.getByLabel("Seattle neighborhood")).toBeDisabled();
+});

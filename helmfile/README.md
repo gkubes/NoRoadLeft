@@ -34,7 +34,7 @@ helmfile --file helmfile/helmfile.yaml.gotmpl --environment dev template
 helmfile --file helmfile/helmfile.yaml.gotmpl --environment dev sync
 ```
 
-The development hostname is `localhost` and uses HTTP. Update the host, TLS configuration, image tag, and storage class in `values/dev/` before using a real domain or production cluster.
+The development hostname is `localhost` and uses HTTP. Update the host, TLS configuration, API and frontend image tags, and storage class in `values/dev/` before using a real domain or production cluster.
 
 ## Cloudflare Tunnel
 
@@ -52,4 +52,4 @@ kubectl apply --server-side -f helmfile/cloudflared/deployment.yaml
 kubectl -n noroadleft rollout status deployment/cloudflared --timeout=120s
 ```
 
-On a k3s host with no standalone `kubectl`, use `k3s kubectl` with your cluster kubeconfig. In Cloudflare, add a published application route to the tunnel. To connect directly to the NoRoadLeft API, use `http://noroadleft-noroadleft.noroadleft.svc.cluster.local:8080` on a cluster with the default DNS suffix. Verify the published hostname at `/openapi.json`. To require browser sign-in, configure Cloudflare Access for that hostname before publishing the route.
+On a k3s host with no standalone `kubectl`, use `k3s kubectl` with your cluster kubeconfig. In Cloudflare, add a published application route to the tunnel. To serve the React frontend and API on the same hostname, use `http://noroadleft-noroadleft-web.noroadleft.svc.cluster.local:8080` on a cluster with the default DNS suffix. Verify the published hostname at `/` and `/openapi.json`. Add the published frontend origin to the Google OAuth web client. To require browser sign-in, configure Cloudflare Access for that hostname before publishing the route.

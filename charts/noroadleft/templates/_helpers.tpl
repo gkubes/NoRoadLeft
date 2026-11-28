@@ -40,3 +40,12 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $repository -}}
 {{- end -}}
 {{- end }}
+
+{{- define "noroadleft.webName" -}}
+{{- printf "%s-web" (include "noroadleft.fullname" . | trunc 59 | trimSuffix "-") }}
+{{- end }}
+
+{{- define "noroadleft.webSelectorLabels" -}}
+app.kubernetes.io/name: {{ include "noroadleft.webName" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}

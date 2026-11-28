@@ -9,3 +9,7 @@ apps/api/bin/
 .env.*
 *.env
 !.env.example
+
+/apps/web/node_modules/
+/apps/web/dist/
+/apps/web/test-results/
