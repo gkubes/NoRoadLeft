@@ -1,0 +1,73 @@
+.neighborhood-progress-pin {
+  color: #d7f27a;
+  pointer-events: none;
+}
+
+.neighborhood-progress-pin::after {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 14px;
+  margin: 0 auto;
+  background: #10261c;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.neighborhood-progress-bubble {
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 56px;
+  margin-bottom: 2px;
+  border: 3px solid #fff;
+  border-radius: 28px;
+  background: #10261c;
+  box-shadow: 0 4px 12px #10261c33;
+  font: 700 22px/1 Inter, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-location-control {
+  position: absolute;
+  z-index: 800;
+  right: 1rem;
+  bottom: 4.5rem;
+  left: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .5rem;
+  pointer-events: none;
+}
+
+.live-location-notice {
+  margin: 0;
+  padding: .5rem .75rem;
+  border-radius: .75rem;
+  background: #fff;
+  box-shadow: 0 4px 14px #10261c29;
+  font-size: .875rem;
+}
+
+.live-location-notice:empty {
+  display: none;
+}
+
+.location-target-button {
+  display: grid;
+  flex: 0 0 52px;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #10261c;
+  background: #fff;
+  box-shadow: 0 4px 14px #10261c29;
+  pointer-events: auto;
+}
+
+.location-target-button:not(:disabled):hover {
+  background: #f7f8f3;
+}
