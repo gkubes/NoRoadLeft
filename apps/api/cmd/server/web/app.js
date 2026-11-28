@@ -4,9 +4,8 @@ const element = (id) => document.getElementById(id);
 const areaPicker = element("area");
 const notice = element("notice");
 const accessNotice = element("access-notice");
-const tokenInput = element("token");
-const connect = element("connect");
 const upload = element("upload");
+const googleButton = element("google-sign-in");
 const gpx = element("gpx");
 
 let token = "";
@@ -132,7 +131,6 @@ async function signIn(credential) {
   const activeSession = ++session;
   token = credential;
   accessNotice.textContent = "Connecting…";
-  connect.querySelector("button").disabled = true;
   try {
     const cities = await api("/cities");
     if (activeSession !== session) return;
@@ -145,17 +143,9 @@ async function signIn(credential) {
     if (activeSession !== session) return;
     token = "";
     accessNotice.textContent = error.message;
-  } finally {
-    if (activeSession === session) connect.querySelector("button").disabled = false;
   }
 }
 
-connect.addEventListener("submit", (event) => {
-  event.preventDefault();
-  const credential = tokenInput.value.trim();
-  tokenInput.value = "";
-  if (credential) void signIn(credential);
-});
 element("disconnect").addEventListener("click", () => {
   session++;
   roadRequest?.abort();
@@ -169,11 +159,10 @@ element("disconnect").addEventListener("click", () => {
   marker = undefined;
   notice.textContent = "";
   accessNotice.textContent = "";
-  connect.querySelector("button").disabled = false;
   areaPicker.replaceChildren(new Option("Choose a neighborhood"));
   syncProgress();
   setConnected(false);
-  (connect.hidden ? element("google-sign-in") : tokenInput).focus();
+  googleButton.focus();
 });
 areaPicker.addEventListener("change", () => void choose(areaPicker.value));
 
@@ -255,9 +244,6 @@ gpx.addEventListener("change", async () => {
 
 const googleClientId = document.querySelector('meta[name="google-client-id"]').content;
 if (googleClientId) {
-  connect.hidden = true;
-  const googleButton = element("google-sign-in");
-  googleButton.hidden = false;
   const script = document.createElement("script");
   script.src = "https://accounts.google.com/gsi/client";
   script.onload = () => {

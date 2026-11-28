@@ -48,8 +48,8 @@ Kubernetes: `>=1.29.0-0`
 | gateway.path | string | `"/"` | Path prefix matched by the HTTPRoute. |
 | global.image.registry | string | `"ghcr.io"` | Container registry for the NoRoadLeft API image. |
 | global.imagePullSecrets | list | `[]` | Image pull Secrets used by the NoRoadLeft API Pod. |
-| googleAuth.existingSecret | string | `""` | Existing Secret containing GOOGLE_OAUTH_CLIENT_ID and optionally GOOGLE_ALLOWED_SUBJECT and EXPLORATION_OWNER_SUBJECT. Leave empty to use API-token authentication. |
-| image.pullPolicy | string | `"IfNotPresent"` | Kubernetes image pull policy. |
+| googleAuth.existingSecret | string | `"noroadleft-google-oauth"` | Existing Secret containing required GOOGLE_OAUTH_CLIENT_ID and optional GARMIN_OWNER_SUBJECT. |
+| image.pullPolicy | string | `"Always"` | Kubernetes image pull policy. |
 | image.repository | string | `"replace-me/noroadleft"` | OCI repository path, without the registry. Replace the placeholder with your GHCR namespace. |
 | image.tag | string | `""` | Immutable image tag, or a digest beginning with `@sha256:`. Never use `latest`. |
 | imagePullSecrets | list | `[]` | Additional image pull Secrets for the NoRoadLeft API Pod. |

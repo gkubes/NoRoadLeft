@@ -16,38 +16,8 @@ type userExploration struct {
 	states map[userID]*apiState
 }
 
-func openUserExploration(path string, owner userID) (*userExploration, error) {
-	store := &userExploration{path: path, states: make(map[userID]*apiState)}
-	legacy, err := loadExploration(path)
-	if err != nil {
-		return nil, err
-	}
-	useLegacy := owner == localUser
-	if legacy.Owner != "" {
-		useLegacy = true
-		if owner != "" && owner != legacy.Owner {
-			return nil, errors.New("configured exploration owner differs from the stored owner")
-		}
-		owner = legacy.Owner
-	} else if path != "" {
-		if _, err := os.Stat(path); err == nil {
-			useLegacy = true
-			if owner == "" {
-				return nil, errors.New("set EXPLORATION_OWNER_SUBJECT to assign the existing exploration file")
-			}
-			legacy.Owner = owner
-			if err := writeSnapshot(path, legacy.explorationSnapshot); err != nil {
-				return nil, err
-			}
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return nil, err
-		}
-	}
-	if useLegacy {
-		legacy.Owner = owner
-		store.states[owner] = legacy
-	}
-	return store, nil
+func newUserExploration(path string) *userExploration {
+	return &userExploration{path: path, states: make(map[userID]*apiState)}
 }
 
 func (store *userExploration) forUser(user userID) (*apiState, error) {

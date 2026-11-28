@@ -40,12 +40,7 @@
         <div class="access-card">
           <h2>Open your map</h2>
           <p>Connect to see your Seattle neighborhoods and explored streets.</p>
-          <form id="connect">
-            <label for="token">API token</label>
-            <input id="token" type="password" autocomplete="current-password" required>
-            <button class="button primary" type="submit">Connect</button>
-          </form>
-          <div id="google-sign-in" hidden></div>
+          <div id="google-sign-in" tabindex="-1"></div>
           <p id="access-notice" class="notice" role="status"></p>
         </div>
       </div>

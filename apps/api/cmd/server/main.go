@@ -56,38 +56,20 @@ func main() {
 		return
 	}
 	googleClientID := strings.TrimSpace(os.Getenv("GOOGLE_OAUTH_CLIENT_ID"))
-	allowedSubject := strings.TrimSpace(os.Getenv("GOOGLE_ALLOWED_SUBJECT"))
-	verify, err := configureBearer(googleClientID, allowedSubject, os.Getenv("API_TOKEN"))
+	verify, err := configureBearer(googleClientID)
 	if err != nil {
 		logger.Error("cannot configure authentication", "error", err)
 		os.Exit(1)
 	}
-	ownerSubject := strings.TrimSpace(os.Getenv("EXPLORATION_OWNER_SUBJECT"))
-	if ownerSubject == "" {
-		ownerSubject = allowedSubject
-	}
-	var owner userID
-	switch {
-	case googleClientID == "" && ownerSubject != "":
-		logger.Error("EXPLORATION_OWNER_SUBJECT requires GOOGLE_OAUTH_CLIENT_ID")
-		os.Exit(1)
-	case googleClientID == "":
-		owner = localUser
-	case ownerSubject != "":
-		owner = identityUser(googleIssuer, ownerSubject)
-	}
 	path := os.Getenv("EXPLORATION_FILE")
-	garminKey := strings.TrimSpace(os.Getenv("GARMIN_PERSONAL_API_KEY"))
-	if garminKey != "" && (path == "" || owner == "" || (allowedSubject != "" && ownerSubject != allowedSubject)) {
-		logger.Error("Garmin sync requires EXPLORATION_FILE and an explicit, permitted owner in Google mode")
-		os.Exit(1)
-	}
-	store, err := openUserExploration(path, owner)
-	if err != nil {
-		logger.Error("cannot load exploration state", "error", err)
-		os.Exit(1)
-	}
-	if garminKey != "" {
+	store := newUserExploration(path)
+	if key := strings.TrimSpace(os.Getenv("GARMIN_PERSONAL_API_KEY")); key != "" {
+		subject := strings.TrimSpace(os.Getenv("GARMIN_OWNER_SUBJECT"))
+		if path == "" || subject == "" {
+			logger.Error("Garmin sync requires EXPLORATION_FILE and GARMIN_OWNER_SUBJECT")
+			os.Exit(1)
+		}
+		owner := identityUser(googleIssuer, subject)
 		state, err := store.forUser(owner)
 		if err != nil {
 			logger.Error("cannot load Garmin owner's exploration state", "error", err)
@@ -95,7 +77,7 @@ func main() {
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		go newGarminSync(garminKey).run(ctx, state, logger)
+		go newGarminSync(key).run(ctx, state, logger)
 	}
 	server := newServer(store, verify)
 	registerBrowser(server, googleClientID)

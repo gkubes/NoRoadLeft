@@ -59,18 +59,18 @@ k3s kubectl --kubeconfig ~/.kube/config -n noroadleft \
 
 ### Backend
 
-Use Go 1.25 or later. From the repository root, start the Echo and Huma service with persistent progress:
+Use Go 1.25 or later. Set and export `GOOGLE_OAUTH_CLIENT_ID` before starting the server. From the repository root, start the Echo and Huma service with persistent progress:
 
 ```sh
 cd apps/api
 EXPLORATION_FILE=exploration.json go run ./cmd/server
 ```
 
-The service binds to `127.0.0.1:8080` by default and uses a bundled Seattle road and boundary snapshot. Set `EXPLORATION_FILE` to a path on writable persistent storage. New Google accounts save completed imports and street coverage in separate files under `<EXPLORATION_FILE>.users`. Local API-token mode uses the base file. With no path set, progress lasts for the lifetime of the process. Set `API_TOKEN` to a private value when making the API reachable from another device. The default `local-token` is for loopback development.
+The service binds to `127.0.0.1:8080` by default and uses a bundled Seattle road and boundary snapshot. Set `EXPLORATION_FILE` to a path on writable persistent storage. New Google accounts save completed imports and street coverage in separate files under `<EXPLORATION_FILE>.users`. With no path set, progress lasts for the lifetime of the process.
 
-Set `GOOGLE_OAUTH_CLIENT_ID` to the OAuth web client ID used by the sign-in client. Send the Google OpenID Connect ID token as `Authorization: Bearer <id_token>` over HTTPS. The API verifies the token and identifies the account by its verified issuer and subject. Set `GOOGLE_ALLOWED_SUBJECT` to restrict access to a single Google account. Leave it unset to admit any Google account with a valid token for the configured client. API-token mode represents one local user and is available when both Google settings are unset.
+The server requires `GOOGLE_OAUTH_CLIENT_ID`. Set it to the OAuth web client ID used by the sign-in client. Send the Google OpenID Connect ID token as `Authorization: Bearer <id_token>` over HTTPS. The API verifies the token and identifies the account by its verified issuer and subject. Each Google account with a valid token for that client has its own exploration data.
 
-When enabling multiple Google accounts on an existing single-account deployment, set `EXPLORATION_OWNER_SUBJECT` to the previous `GOOGLE_ALLOWED_SUBJECT` before removing the restriction. The server binds the existing base file to that account and records the owner in the file. An unassigned base file requires an explicit owner in Google mode. For backups, retain the base file and its sibling directory together. Run one API process per exploration path.
+Back up the `<EXPLORATION_FILE>.users` directory to retain per-user progress. Run one API process per exploration path.
 
 To build a standalone API binary:
 
@@ -84,7 +84,7 @@ EXPLORATION_FILE=exploration.json ./bin/noroadleft-server
 The service exposes the Huma OpenAPI specification and Prometheus metrics. Try:
 
 ```sh
-curl -H 'Authorization: Bearer local-token' http://localhost:8080/api/v1/cities
+curl -H "Authorization: Bearer ${GOOGLE_ID_TOKEN}" http://localhost:8080/api/v1/cities
 curl http://localhost:8080/openapi.json
 curl http://localhost:8080/metrics
 ```
@@ -94,7 +94,7 @@ From `apps/api`, run `go test -race ./...` and `go vet ./...`. Format Go code wi
 ### Garmin Connect automatic walk import
 
 1. Sign in to Garmin Connect Web and create a [Garmin Personal API key](https://developer.garmin.com/gc-developer-program/personal/personal-api/).
-2. Set `GARMIN_PERSONAL_API_KEY` in the API server's environment using your local secret store or hosting provider's secret settings. Set `EXPLORATION_FILE` to a writable path on persistent storage. In Google mode, set `EXPLORATION_OWNER_SUBJECT` or retain `GOOGLE_ALLOWED_SUBJECT` to identify the account receiving Garmin imports.
+2. Set `GARMIN_PERSONAL_API_KEY` in the API server's environment using your local secret store or hosting provider's secret settings. Set `EXPLORATION_FILE` to a writable path on persistent storage. Set `GARMIN_OWNER_SUBJECT` to the Google account’s `sub` claim. That account receives the Garmin imports.
 3. Restart the API server and sync a GPS walk from your Garmin device to Garmin Connect. The API logs a count when it saves new imports and reports sync errors without logging credentials or GPS tracks.
 
 The server checks the configured Garmin account's latest 100 activities at startup and every 15 minutes, including walking, speed walking, and hiking activities with a usable GPS track. Garmin activity IDs prevent repeat imports across restarts. Coverage is merged with your existing exploration progress. Garmin sync keeps original activity files in memory and saves the same matched street data as a manual import. The FIT decoder is provided by [FIT SDK for Go](https://github.com/muktihari/fit) under the BSD 3-Clause License.
@@ -120,13 +120,13 @@ docker build -t noroadleft:local apps/api
 Start the container and publish the service on localhost:
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 noroadleft:local
+docker run --rm -e GOOGLE_OAUTH_CLIENT_ID -p 127.0.0.1:8080:8080 noroadleft:local
 ```
 
 The service is now available at `http://localhost:8080`. In another terminal, try:
 
 ```sh
-curl -H 'Authorization: Bearer local-token' http://localhost:8080/api/v1/cities
+curl -H "Authorization: Bearer ${GOOGLE_ID_TOKEN}" http://localhost:8080/api/v1/cities
 curl http://localhost:8080/docs
 curl http://localhost:8080/openapi.json
 curl http://localhost:8080/metrics

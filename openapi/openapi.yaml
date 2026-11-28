@@ -546,7 +546,7 @@ components:
       type: object
   securitySchemes:
     bearerAuth:
-      description: Google OpenID Connect ID token in Google mode, or the configured API token in API-token mode.
+      description: Google OpenID Connect ID token.
       scheme: bearer
       type: http
 info:

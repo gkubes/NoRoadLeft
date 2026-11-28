@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -16,15 +17,7 @@ func TestV1ExplorationIsScopedToTheAuthenticatedUser(t *testing.T) {
 	verify := func(_ context.Context, token string) userID {
 		return map[string]userID{"a": a, "b": b}[token]
 	}
-	open := func() *userExploration {
-		t.Helper()
-		store, err := openUserExploration(path, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return store
-	}
-	store := open()
+	store := newUserExploration(path)
 	server := newServer(store, verify)
 	asUser := func(token string) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -69,7 +62,7 @@ func TestV1ExplorationIsScopedToTheAuthenticatedUser(t *testing.T) {
 			Feature neighborhoodFeature
 		}](t, res).Feature.Properties.ExploredLengthM
 	}
-	for _, current := range []*userExploration{store, open()} {
+	for _, current := range []*userExploration{store, newUserExploration(path)} {
 		store = current
 		server = newServer(store, verify)
 		if progress(alice) <= 0 || progress(bob) != 0 {
@@ -100,39 +93,23 @@ func TestV1ExplorationIsScopedToTheAuthenticatedUser(t *testing.T) {
 	waitForImport(t, state, bobID)
 }
 
-func TestLegacyExplorationStaysWithItsAssignedOwner(t *testing.T) {
+func TestPerUserExplorationIgnoresLegacyFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "exploration.json")
-	legacy, err := loadExploration(path)
+	const legacy = "old snapshot"
+	if err := os.WriteFile(path, []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	store := newUserExploration(path)
+	user := identityUser(googleIssuer, "subject")
+	state, err := store.forUser(user)
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacy.Revision = 12
-	if err := writeSnapshot(path, legacy.explorationSnapshot); err != nil {
-		t.Fatal(err)
+	if state.Revision != 0 || state.path != filepath.Join(path+".users", string(user)+".json") {
+		t.Fatal("user did not get a fresh, separate exploration snapshot")
 	}
-	if _, err := openUserExploration(path, ""); err == nil {
-		t.Fatal("opened unassigned legacy progress without an owner")
-	}
-
-	owner := identityUser(googleIssuer, "owner")
-	other := identityUser(googleIssuer, "other")
-	if _, err := openUserExploration(path, owner); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := openUserExploration(path, other); err == nil {
-		t.Fatal("reassigned legacy progress to a different owner")
-	}
-	store, err := openUserExploration(path, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for user, revision := range map[userID]uint64{owner: 12, other: 0} {
-		state, err := store.forUser(user)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if state.Revision != revision {
-			t.Fatalf("revision = %d, want %d", state.Revision, revision)
-		}
+	contents, err := os.ReadFile(path)
+	if err != nil || string(contents) != legacy {
+		t.Fatalf("legacy file changed: %v", err)
 	}
 }
