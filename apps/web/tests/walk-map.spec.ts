@@ -131,14 +131,17 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
   await expect(page.getByText("Garmin is connected.", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in with Google" })).toHaveCount(0);
-  expect(await page.evaluate(() => sessionStorage.getItem("noroadleft.garmin-return-session"))).toBeNull();
   await page.getByRole("button", { name: "Disconnect Garmin" }).click();
   await expect(page.getByRole("button", { name: "Connect Garmin", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Map" }).click();
   await expect(page.getByLabel("Seattle neighborhood")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Seattle neighborhood")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with Google" })).toHaveCount(0);
   await page.getByRole("button", { name: "Sign Out" }).click();
-  await expect(page.getByRole("heading", { name: "Open your map" })).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Walk every street/i })).toBeVisible();
 

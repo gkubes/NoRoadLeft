@@ -179,21 +179,45 @@ func (g *garminLinker) identify(ctx context.Context, access string) (string, err
 	if err := g.providerRequest(ctx, http.MethodGet, g.apiURL+"/permissions", access, nil, &rawPermissions); err != nil {
 		return "", fmt.Errorf("permissions: %w", err)
 	}
-	var permissions []string
-	if json.Unmarshal(rawPermissions, &permissions) != nil {
-		// Garmin's PKCE specification also shows an array of permission arrays.
-		var groups [][]string
-		if json.Unmarshal(rawPermissions, &groups) != nil {
-			return "", errors.New("invalid Garmin permission response")
-		}
-		for _, group := range groups {
-			permissions = append(permissions, group...)
-		}
+	permissions, err := parseGarminPermissions(rawPermissions)
+	if err != nil {
+		return "", err
 	}
 	if !slices.Contains(permissions, "ACTIVITY_EXPORT") {
 		return "", errGarminPermission
 	}
 	return identity.ID, nil
+}
+
+func parseGarminPermissions(data json.RawMessage) ([]string, error) {
+	// Accept the array formats from the PKCE spec and object-wrapped lists.
+	var envelope struct {
+		Permissions     json.RawMessage `json:"permissions"`
+		UserPermissions json.RawMessage `json:"userPermissions"`
+	}
+	if json.Unmarshal(data, &envelope) == nil {
+		switch {
+		case len(envelope.Permissions) > 0 && len(envelope.UserPermissions) == 0:
+			data = envelope.Permissions
+		case len(envelope.UserPermissions) > 0 && len(envelope.Permissions) == 0:
+			data = envelope.UserPermissions
+		default:
+			return nil, errors.New("unrecognized Garmin permission object")
+		}
+	}
+	var permissions []string
+	if json.Unmarshal(data, &permissions) == nil && permissions != nil {
+		return permissions, nil
+	}
+	var groups [][]string
+	if json.Unmarshal(data, &groups) != nil || groups == nil {
+		return nil, errors.New("invalid Garmin permission list")
+	}
+	permissions = nil
+	for _, group := range groups {
+		permissions = append(permissions, group...)
+	}
+	return permissions, nil
 }
 
 var errGarminInvalidGrant = errors.New("Garmin authorization has expired or been revoked")

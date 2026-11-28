@@ -1,3 +1,4 @@
+import { forgetSessionToken, readSessionToken, rememberSessionToken } from "./session";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createRoot } from "react-dom/client";
 import type { LatLngTuple } from "leaflet";
@@ -173,8 +174,8 @@ function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [destination, setDestination] = useState<Destination>("map");
   const [activities, setActivities] = useState<ActivitySummary[]>([]);
-  const [notice, setNotice] = useState(garminResult.notice);
-  const [garminNotice, setGarminNotice] = useState(garminResult.notice);
+  const [notice, setNotice] = useState(garminResult);
+  const [garminNotice, setGarminNotice] = useState(garminResult);
   const pending = useRef<AbortController | null>(null);
   const accessTitle = useRef<HTMLHeadingElement>(null);
   const disconnected = useRef(false);
@@ -195,6 +196,7 @@ function App() {
       const cityId = await seattleId(token, signal);
       const areas = await neighborhoodsIn(token, cityId, signal);
       if (!signal.aborted) {
+        rememberSessionToken(token);
         setSession({ token, cityId, areas });
         setDestination(resumeGarmin ? "settings" : "map");
         setActivities([]);
@@ -202,13 +204,14 @@ function App() {
       }
     } catch (error) {
       if (!signal.aborted) {
-        setNotice(resumeGarmin ? [garminResult.notice, errorMessage(error)].filter(Boolean).join(" ") : errorMessage(error));
+        setNotice(resumeGarmin ? [garminResult, errorMessage(error)].filter(Boolean).join(" ") : errorMessage(error));
       }
     }
   }, []);
 
   useEffect(() => {
-    if (garminResult.token) void signIn(garminResult.token, true);
+    const token = window.location.pathname === "/" ? readSessionToken() : null;
+    if (token) void signIn(token, Boolean(garminResult));
   }, [signIn]);
 
   if (!session) {
@@ -221,6 +224,7 @@ function App() {
   const disconnect = () => {
     pending.current?.abort();
     disconnected.current = true;
+    forgetSessionToken();
     setGarminNotice("");
     setDestination("map");
     setSession(null);

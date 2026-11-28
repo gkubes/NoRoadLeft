@@ -1,3 +1,4 @@
+import { forgetSessionToken } from "./session";
 import type { Feature, FeatureCollection, LineString, MultiPolygon } from "geojson";
 
 export type Neighborhood = Feature<MultiPolygon, {
@@ -22,6 +23,7 @@ async function request<T>(token: string, path: string, options: RequestInit): Pr
     cache: "no-store",
   });
   if (response.status === 401) {
+    forgetSessionToken(token);
     throw new Error("Sign-in failed or expired. Sign out and sign in again.");
   }
   if (!response.ok) {
