@@ -66,3 +66,6 @@ Kubernetes: `>=1.29.0-0`
 | serviceAccount.create | bool | `true` | Create a dedicated service account for the API Pod. |
 | serviceAccount.name | string | `""` | Existing service account name. Required when `serviceAccount.create` is false. |
 | tolerations | list | `[]` | Tolerations for the API Pod. |
+| web.image.pullPolicy | string | `"Always"` | Kubernetes image pull policy for the frontend. |
+| web.image.repository | string | `"replace-me/noroadleft-web"` | OCI repository path for the frontend, without the registry. |
+| web.image.tag | string | `""` | Immutable frontend image tag, or a digest beginning with `@sha256:`. |

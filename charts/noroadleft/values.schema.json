@@ -238,6 +238,28 @@
     "tolerations": {
       "description": "Tolerations for the API Pod.",
       "type": "array"
+    },
+    "web": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "type": "object",
+          "properties": {
+            "pullPolicy": {
+              "description": "Kubernetes image pull policy for the frontend.",
+              "type": "string"
+            },
+            "repository": {
+              "description": "OCI repository path for the frontend, without the registry.",
+              "type": "string"
+            },
+            "tag": {
+              "description": "Immutable frontend image tag, or a digest beginning with `@sha256:`.",
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   }
 }

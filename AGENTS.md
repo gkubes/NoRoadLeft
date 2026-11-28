@@ -6,7 +6,7 @@ NoRoadLeft is a browser-based walking app that turns street exploration into a c
 
 ## Project Structure & Module Organization
 
-The Go API lives in `apps/api/`. The browser app is embedded from `apps/api/cmd/server/web/`. The API’s geographic assets live in `apps/api/cmd/server/assets/`. Use `scripts/` for repository scripts and `designs/` for design notes. Organize new code by domain and update `README.md` when the layout changes.
+The Go API lives in `apps/api/`. The React and TypeScript browser app and its Nginx container are in `apps/web/`. The API’s geographic assets live in `apps/api/cmd/server/assets/`. Use `scripts/` for repository scripts and `designs/` for design notes. Organize new code by domain and update `README.md` when the layout changes.
 
 ## Build, Test, and Development Commands
 

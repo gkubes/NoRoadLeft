@@ -1,0 +1,14 @@
+import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./tests",
+  use: {
+    baseURL: "http://127.0.0.1:15173",
+    launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE },
+  },
+  webServer: {
+    command: "npm run dev -- --host 127.0.0.1 --port 15173",
+    wait: { stdout: /ready in/ },
+    env: { GOOGLE_OAUTH_CLIENT_ID: "test.apps.googleusercontent.com" },
+  },
+});

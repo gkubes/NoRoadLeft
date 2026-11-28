@@ -1,0 +1,204 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { createRoot } from "react-dom/client";
+import type { LatLngTuple } from "leaflet";
+import { errorMessage, importWalk, neighborhoodsIn, seattleId, type Neighborhood, type RoadStatus } from "./api";
+import { GoogleSignIn } from "./GoogleSignIn";
+import { neighborhoodAt, roadColors, StreetMap, type MapView } from "./StreetMap";
+import "./styles.css";
+
+type Session = { token: string; cityId: string; areas: Neighborhood[] };
+
+function formatPercent(value: number) {
+  if (value > 0 && value < 0.01) return "<0.01%";
+  if (value < 100 && value >= 99.995) return ">99.99%";
+  return `${Number(value.toFixed(2))}%`;
+}
+
+const miles = (meters: number) => (meters / 1609.344).toFixed(2);
+
+function Progress({ area }: { area?: Neighborhood }) {
+  const progress = area?.properties;
+  return <section className="progress" aria-label="Completion">
+    <p>{progress?.name ?? "Neighborhood progress"}</p>
+    <strong id="percent">{progress ? formatPercent(progress.completionPercent) : "—"}</strong>
+    {progress && <span id="percent-label">complete</span>}
+    <progress max={100} value={progress?.completionPercent ?? 0} aria-label="Neighborhood completion" />
+    <p className="distance">{progress
+      ? `${miles(progress.exploredLengthM)} of ${miles(progress.totalEligibleLengthM)} mi explored`
+      : "Connect to see your walking progress."}</p>
+  </section>;
+}
+
+const roadStatuses: RoadStatus[] = ["completed", "partial", "unvisited"];
+
+function WalkMap({ session }: { session: Session | null }) {
+  const [areas, setAreas] = useState(session?.areas);
+  const [view, setView] = useState<MapView | null>(() => {
+    const initial = session?.areas.find((area) => area.properties.name === "Capitol Hill") ?? session?.areas[0];
+    return initial ? { id: initial.id } : null;
+  });
+  const [location, setLocation] = useState<LatLngTuple | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [roadNotice, setRoadNotice] = useState("");
+  const [importing, setImporting] = useState(false);
+  const lifecycle = useRef<AbortController | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const sortedAreas = useMemo(
+    () => areas?.slice().sort((a, b) => a.properties.name.localeCompare(b.properties.name)),
+    [areas],
+  );
+  const selectArea = useCallback((id: string) => {
+    setNotice("");
+    setView({ id });
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    lifecycle.current = controller;
+    return () => controller.abort();
+  }, []);
+
+  function locate() {
+    if (!navigator.geolocation || !window.isSecureContext) {
+      setNotice("Location requires HTTPS or localhost. You can choose a neighborhood above.");
+      return;
+    }
+    const signal = lifecycle.current!.signal;
+    setLocating(true);
+    setNotice("Finding your location…");
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      if (signal.aborted) return;
+      setLocating(false);
+      const { latitude, longitude } = coords;
+      const area = neighborhoodAt(areas ?? [], latitude, longitude);
+      if (!area) {
+        setLocation(null);
+        setNotice("Your location is outside the supported Seattle neighborhoods.");
+        return;
+      }
+      const center: LatLngTuple = [latitude, longitude];
+      setLocation(center);
+      setView({ id: area.id, center });
+      setNotice("");
+    }, () => {
+      if (signal.aborted) return;
+      setLocating(false);
+      setNotice("Location unavailable. Try again or choose a neighborhood.");
+    }, { timeout: 12000, maximumAge: 30000 });
+  }
+
+  async function upload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || !session || importing) return;
+    if (!/\.gpx$/i.test(file.name) || file.size > 25 * 1024 * 1024) {
+      setNotice("Choose a .gpx track file no larger than 25 MiB.");
+      return;
+    }
+    const signal = lifecycle.current!.signal;
+    setImporting(true);
+    setNotice("Importing your walk…");
+    try {
+      const result = await importWalk(session.token, file, signal);
+      if (signal.aborted) return;
+      if (!result.completed) {
+        setNotice("Matching is still running. Reconnect to refresh progress.");
+        return;
+      }
+      const updated = await neighborhoodsIn(session.token, session.cityId, signal);
+      if (signal.aborted) return;
+      setAreas(updated);
+      setNotice(result.duplicate ? "This walk was already imported." : "Walk imported. Progress updated.");
+    } catch (error) {
+      if (!signal.aborted) setNotice(errorMessage(error));
+    } finally {
+      if (!signal.aborted) setImporting(false);
+    }
+  }
+
+  return <>
+    <aside className="sidebar" aria-label="Neighborhood progress">
+      <h1>Map View</h1>
+      <label className="field" htmlFor="area">Seattle neighborhood</label>
+      <select id="area" disabled={!sortedAreas?.length} value={view?.id ?? ""}
+        onChange={(event) => selectArea(event.target.value)}>
+        {!sortedAreas?.length && <option value="">Choose a neighborhood</option>}
+        {sortedAreas?.map((area) => <option key={area.id} value={area.id}>{area.properties.name}</option>)}
+      </select>
+      <Progress area={areas?.find((area) => area.id === view?.id)} />
+      <button className="button secondary" disabled={!session || locating} onClick={locate}>My location</button>
+      <button className="button primary" disabled={!session || importing} onClick={() => fileInput.current?.click()}>
+        Import a GPX walk
+      </button>
+      <input ref={fileInput} type="file" accept=".gpx,application/gpx+xml" hidden onChange={upload} />
+      <p className="notice" role="status">{notice}</p>
+      <p className="notice" role="status">{roadNotice}</p>
+    </aside>
+    {session && areas && <section className="map-panel" aria-label="Seattle street map">
+      <StreetMap token={session.token} areas={areas} view={view} location={location}
+        onSelect={selectArea} onStatus={setRoadNotice} />
+      <ul className="legend" aria-label="Street status">
+        {roadStatuses.map((status) => <li key={status}><i style={{ background: roadColors[status] }} />{status}</li>)}
+      </ul>
+    </section>}
+  </>;
+}
+
+function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [notice, setNotice] = useState("");
+  const pending = useRef<AbortController | null>(null);
+  const accessTitle = useRef<HTMLHeadingElement>(null);
+  const disconnected = useRef(false);
+
+  useEffect(() => {
+    if (!session && disconnected.current) accessTitle.current?.focus();
+  }, [session]);
+
+  useEffect(() => () => pending.current?.abort(), []);
+
+  const signIn = useCallback(async (token: string) => {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    const { signal } = controller;
+    setNotice("Connecting…");
+    try {
+      const cityId = await seattleId(token, signal);
+      const areas = await neighborhoodsIn(token, cityId, signal);
+      if (!signal.aborted) {
+        setSession({ token, cityId, areas });
+        setNotice("");
+      }
+    } catch (error) {
+      if (!signal.aborted) setNotice(errorMessage(error));
+    }
+  }, []);
+
+  return <>
+    <header className="top">
+      <div className="brand"><img className="mark" src="/brand-mark.svg" alt="" />NoRoadLeft</div>
+      {session && <button className="button quiet" onClick={() => {
+        pending.current?.abort();
+        disconnected.current = true;
+        setSession(null);
+      }}>Disconnect</button>}
+    </header>
+    <main className={session ? "connected" : undefined}>
+      <WalkMap key={session ? "connected" : "signed-out"} session={session} />
+      {!session && <section className="map-panel" aria-labelledby="access-title">
+        <div className="access">
+          <div className="access-card">
+            <h2 id="access-title" tabIndex={-1} ref={accessTitle}>Open your map</h2>
+            <p>Connect to see your Seattle neighborhoods and explored streets.</p>
+            <GoogleSignIn onSignIn={signIn} />
+            <p className="notice" role="status">{notice}</p>
+          </div>
+        </div>
+      </section>}
+    </main>
+  </>;
+}
+
+createRoot(document.getElementById("root")!).render(<App />);

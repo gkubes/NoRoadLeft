@@ -44,22 +44,33 @@ GPX exports should contain an ordered route geometry plus the route points or co
 
 ## Run v1 locally
 
-Open **NoRoadLeft in a browser** at [http://localhost:8080](http://localhost:8080) after starting the API below. The same browser app is served at the root of the NoRoadLeft K3s service.
+Start the Go API using the backend instructions below. In another terminal, from the repository root, run the React frontend with Node.js 22.12 or later:
+
+```sh
+cd apps/web
+npm ci
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). Export the same `GOOGLE_OAUTH_CLIENT_ID` in both terminals. The Vite dev server proxies API requests to `http://127.0.0.1:8080`. Set `API_ORIGIN` in the frontend terminal if your API uses a different address.
 
 The Map View covers all 53 Seattle Community Reporting Areas. Choose a neighborhood or tap **My location** to see how much of its eligible street length you’ve walked. The map colors streets as unvisited, partial, or completed. Use **Import a GPX walk** to add a recorded track and refresh your progress.
 
-The browser holds credentials in memory for the open session. In API-token mode, use the API token to connect. For Google sign-in, add the browser URL’s origin to the Google OAuth web client’s authorized JavaScript origins. Browser location requires HTTPS or localhost. [Google Sign-In setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+The browser holds credentials in memory for the open session. For Google sign-in, add the frontend URL’s origin to the Google OAuth web client’s authorized JavaScript origins. Browser location requires HTTPS or localhost. [Google Sign-In setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
 
-For a local K3s installation, forward the service and open the URL above:
+For a local K3s installation, forward the frontend service and open `http://localhost:8080`:
 
 ```sh
 k3s kubectl --kubeconfig ~/.kube/config -n noroadleft \
-  port-forward svc/noroadleft-noroadleft 8080:8080
+  port-forward svc/noroadleft-noroadleft-web 8080:8080
 ```
+
+Run `npm run build` from `apps/web` to type-check and build the frontend.
+Run `npx playwright install chromium` once, then `npm test` to exercise the browser flows.
 
 ### Backend
 
-Use Go 1.25 or later. Set and export `GOOGLE_OAUTH_CLIENT_ID` before starting the server. From the repository root, start the Echo and Huma service with persistent progress:
+Use Go 1.26 or later. Set and export `GOOGLE_OAUTH_CLIENT_ID` before starting the server. From the repository root, start the Echo and Huma service with persistent progress:
 
 ```sh
 cd apps/api
@@ -111,32 +122,23 @@ go -C apps/api run ./cmd/server --export-openapi > openapi/openapi.yaml
 
 ### Build and run with Docker
 
-Build the API image from the repository root:
+Build and run the separate API and frontend images from the repository root. Export `GOOGLE_OAUTH_CLIENT_ID` first.
 
 ```sh
 docker build -t noroadleft:local apps/api
+docker build -t noroadleft-web:local apps/web
+docker network create noroadleft
+docker run --rm -d --name noroadleft-api --network noroadleft --network-alias api \
+  -e GOOGLE_OAUTH_CLIENT_ID noroadleft:local
+docker run --rm --network noroadleft -e GOOGLE_OAUTH_CLIENT_ID \
+  -p 127.0.0.1:8080:8080 noroadleft-web:local
 ```
 
-Start the container and publish the service on localhost:
-
-```sh
-docker run --rm -e GOOGLE_OAUTH_CLIENT_ID -p 127.0.0.1:8080:8080 noroadleft:local
-```
-
-The service is now available at `http://localhost:8080`. In another terminal, try:
-
-```sh
-curl -H "Authorization: Bearer ${GOOGLE_ID_TOKEN}" http://localhost:8080/api/v1/cities
-curl http://localhost:8080/docs
-curl http://localhost:8080/openapi.json
-curl http://localhost:8080/metrics
-```
-
-To use a different host port, change the left side of the mapping, for example `-p 127.0.0.1:9000:8080`. Mount a writable volume and set `EXPLORATION_FILE` to a path in it to retain progress across container restarts.
+Open `http://localhost:8080` and add that origin to the Google OAuth web client. The Nginx frontend serves the React build and proxies `/api/v1/`, API docs, and metrics on the same origin. Set the frontend's `API_UPSTREAM` to the API hostname and port if you use a different container name or network alias. Mount a writable volume in the API container and set `EXPLORATION_FILE` to a path in it to retain progress across container restarts.
 
 ### Deploy with Helm
 
-The repository includes a Helm chart for the API and a single-instance CloudNativePG PostgreSQL cluster intended for a single-host K3s deployment. See the generated [chart values reference](charts/noroadleft/README.md).
+The repository includes a Helm chart for the frontend, API, and a single-instance CloudNativePG PostgreSQL cluster intended for a single-host K3s deployment. Set `image.repository`, `image.tag`, `web.image.repository`, and `web.image.tag` to your published images. The Gateway routes to the frontend Service, which proxies API traffic to the API Service. See the generated [chart values reference](charts/noroadleft/README.md).
 
 For a Helmfile-managed development deployment, including Gateway API CRDs and an HTTPS Gateway, see [helmfile/README.md](helmfile/README.md).
 
@@ -149,7 +151,7 @@ helm pull oci://ghcr.io/gkubes/charts/noroadleft --version 0.1.0
 ## Repository layout
 
 - `apps/api/`: Go API service and its Docker build context.
-- `apps/api/cmd/server/web/`: browser map and bundled Leaflet 1.9.4 assets (BSD-2-Clause).
+- `apps/web/`: React and TypeScript frontend, Leaflet dependency (BSD-2-Clause), and Nginx container.
 - `charts/`: Kubernetes Helm charts.
 - `openapi/`: generated public API contract.
 - `scripts/build_seattle_dataset.py`: build an API-ready Seattle map snapshot.

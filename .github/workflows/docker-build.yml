@@ -4,11 +4,15 @@ on:
   pull_request:
     paths:
       - apps/api/**
+      - apps/web/**
+      - .github/workflows/docker-build.yml
   push:
     branches: [main]
     tags: ["v*"]
     paths:
       - apps/api/**
+      - apps/web/**
+      - .github/workflows/docker-build.yml
   workflow_dispatch:
 
 permissions:
@@ -22,6 +26,13 @@ jobs:
     name: Build container image
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - app: api
+            image-suffix: ""
+          - app: web
+            image-suffix: "-web"
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -32,19 +43,26 @@ jobs:
       - name: Build image
         uses: docker/build-push-action@v7
         with:
-          context: ./apps/api
-          file: ./apps/api/Dockerfile
+          context: ./apps/${{ matrix.app }}
+          file: ./apps/${{ matrix.app }}/Dockerfile
           platforms: linux/amd64
           push: false
           load: true
-          tags: noroadleft:pr-${{ github.event.pull_request.number || github.run_id }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags: noroadleft${{ matrix.image-suffix }}:pr-${{ github.event.pull_request.number || github.run_id }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,scope=${{ matrix.app }},mode=max
 
   publish:
     name: Publish container image
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - app: api
+            image-suffix: ""
+          - app: web
+            image-suffix: "-web"
     permissions:
       contents: read
       packages: write
@@ -66,7 +84,7 @@ jobs:
         id: metadata
         uses: docker/metadata-action@v6
         with:
-          images: ${{ env.IMAGE_NAME }}
+          images: ${{ env.IMAGE_NAME }}${{ matrix.image-suffix }}
           tags: |
             type=ref,event=branch
             type=ref,event=tag
@@ -79,13 +97,13 @@ jobs:
         id: push
         uses: docker/build-push-action@v7
         with:
-          context: ./apps/api
-          file: ./apps/api/Dockerfile
+          context: ./apps/${{ matrix.app }}
+          file: ./apps/${{ matrix.app }}/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,scope=${{ matrix.app }},mode=max
           provenance: mode=max
           sbom: true

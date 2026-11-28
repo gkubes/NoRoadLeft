@@ -15,6 +15,15 @@ image:
   # -- Immutable image tag, or a digest beginning with `@sha256:`. Never use `latest`.
   tag: ""
 
+web:
+  image:
+    # -- OCI repository path for the frontend, without the registry.
+    repository: replace-me/noroadleft-web
+    # -- Kubernetes image pull policy for the frontend.
+    pullPolicy: Always
+    # -- Immutable frontend image tag, or a digest beginning with `@sha256:`.
+    tag: ""
+
 googleAuth:
   # -- Existing Secret containing required GOOGLE_OAUTH_CLIENT_ID and optional GARMIN_OWNER_SUBJECT.
   existingSecret: noroadleft-google-oauth

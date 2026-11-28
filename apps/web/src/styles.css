@@ -48,16 +48,14 @@ progress::-moz-progress-bar { background: #d5f0a3; }
 .access-card h2 { margin: 0; font-size: 1.65rem; letter-spacing: -.045em; }
 .access-card p { line-height: 1.5; }
 .access-card .button { width: 100%; margin-top: .7rem; }
-#access-notice:empty { display: none; }
+.notice:empty { margin: 0; }
 .legend { position: absolute; z-index: 500; left: 1rem; bottom: 1.1rem; margin: 0; list-style: none; display: flex; flex-wrap: wrap; gap: .65rem 1rem; padding: .6rem .8rem; background: #fff; border: 1px solid var(--line); border-radius: .7rem; font-size: .875rem; }
 .legend li { display: flex; align-items: center; gap: .35rem; }
 .legend i { width: 1rem; height: .25rem; border-radius: .3rem; }
-.completed { background: #34764e; }
-.partial { background: #b76a25; }
-.unvisited { background: #798b8d; }
+.legend li { text-transform: capitalize; }
 @media (max-width: 720px) {
   main { grid-template-columns: 1fr; }
   .sidebar { border-right: 0; }
   .map-panel { min-height: 28rem; }
-  body:not(.connected) .map-panel { order: -1; min-height: 21rem; }
+  main:not(.connected) .map-panel { order: -1; min-height: 21rem; }
 }

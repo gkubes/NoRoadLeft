@@ -1,0 +1,52 @@
+worker_processes auto;
+pid /tmp/nginx.pid;
+error_log /dev/stderr;
+
+events {}
+
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    access_log /dev/stdout;
+    client_body_temp_path /tmp/client_body;
+    proxy_temp_path /tmp/proxy;
+    fastcgi_temp_path /tmp/fastcgi;
+    uwsgi_temp_path /tmp/uwsgi;
+    scgi_temp_path /tmp/scgi;
+
+    server {
+        listen 8080;
+        root /usr/share/nginx/html;
+        client_max_body_size 26m;
+
+        location = /healthz {
+            access_log off;
+            return 204;
+        }
+
+        location = /config.json {
+            default_type application/json;
+            expires -1;
+            return 200 '{"googleClientId":"${GOOGLE_OAUTH_CLIENT_ID}"}';
+        }
+
+        location ~ ^/(api(?:/|$)|schemas(?:/|$)|docs/?$|openapi(?:-3\.0)?\.(?:json|yaml)$|metrics$) {
+            proxy_pass http://${API_UPSTREAM};
+            proxy_set_header Host $http_host;
+        }
+
+        location /assets/ {
+            expires 1y;
+            try_files $uri =404;
+        }
+
+        location / {
+            add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/" always;
+            add_header Referrer-Policy "no-referrer-when-downgrade" always;
+            add_header Cross-Origin-Opener-Policy "same-origin-allow-popups" always;
+            add_header X-Content-Type-Options "nosniff" always;
+            expires -1;
+            try_files $uri $uri/ =404;
+        }
+    }
+}
