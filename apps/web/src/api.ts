@@ -63,8 +63,21 @@ export async function importWalk(token: string, file: File, signal: AbortSignal)
       token, `/activity-imports/${imported.id}`, { signal },
     );
     if (result.status === "failed") throw new Error("The API could not save this walk. Try importing again.");
-    if (result.status === "completed") return { completed: true, duplicate: imported.duplicate };
+    if (result.status === "completed") return { id: imported.id, completed: true, duplicate: imported.duplicate };
     await new Promise((resolve) => setTimeout(resolve, 750));
   }
-  return { completed: false, duplicate: imported.duplicate };
+  return { id: imported.id, completed: false, duplicate: imported.duplicate };
+}
+
+export async function deleteAccount(token: string, signal: AbortSignal) {
+  const response = await fetch("/api/v1/account", {
+    method: "DELETE",
+    headers: { Authorization: "Bearer " + token },
+    cache: "no-store",
+    signal,
+  });
+  if (response.status !== 202) {
+    const error = await response.json().catch(() => null);
+    throw new Error(error?.detail || `Account deletion failed (${response.status}).`);
+  }
 }
