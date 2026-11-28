@@ -95,5 +95,15 @@ test("sign in, locate, import a walk, refresh progress, and disconnect", async (
   await page.getByRole("button", { name: "Disconnect" }).click();
   await expect(page.getByRole("heading", { name: "Open your map" })).toBeFocused();
   await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
-  await expect(page.getByLabel("Seattle neighborhood")).toBeDisabled();
+  await expect(page.getByRole("heading", { name: /Walk every street/i })).toBeVisible();
+});
+
+test("public information pages are available before sign in", async ({ page }) => {
+  await page.goto("/how-it-works");
+  await expect(page.getByRole("heading", { name: /Your route becomes a map/i })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Read the privacy policy" })).toHaveAttribute("href", "/privacy");
+
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { name: "Privacy Policy" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "privacy@noroadleft.com" })).toHaveAttribute("href", "mailto:privacy@noroadleft.com");
 });

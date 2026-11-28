@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import { createRoot } from "react-dom/client";
 import type { LatLngTuple } from "leaflet";
 import { errorMessage, importWalk, neighborhoodsIn, seattleId, type Neighborhood, type RoadStatus } from "./api";
-import { GoogleSignIn } from "./GoogleSignIn";
 import { neighborhoodAt, roadColors, StreetMap, type MapView } from "./StreetMap";
+import { HowItWorksPage, LandingPage, PrivacyPage } from "./PublicPages";
 import "./styles.css";
 
 type Session = { token: string; cityId: string; areas: Neighborhood[] };
@@ -176,27 +176,24 @@ function App() {
     }
   }, []);
 
+  if (!session) {
+    const path = window.location.pathname.replace(/\/$/, "") || "/";
+    if (path === "/how-it-works") return <HowItWorksPage />;
+    if (path === "/privacy") return <PrivacyPage />;
+    return <LandingPage onSignIn={signIn} notice={notice} accessTitle={accessTitle} />;
+  }
+
   return <>
     <header className="top">
       <div className="brand"><img className="mark" src="/brand-mark.svg" alt="" />NoRoadLeft</div>
-      {session && <button className="button quiet" onClick={() => {
+      <button className="button quiet" onClick={() => {
         pending.current?.abort();
         disconnected.current = true;
         setSession(null);
-      }}>Disconnect</button>}
+      }}>Disconnect</button>
     </header>
-    <main className={session ? "connected" : undefined}>
-      <WalkMap key={session ? "connected" : "signed-out"} session={session} />
-      {!session && <section className="map-panel" aria-labelledby="access-title">
-        <div className="access">
-          <div className="access-card">
-            <h2 id="access-title" tabIndex={-1} ref={accessTitle}>Open your map</h2>
-            <p>Connect to see your Seattle neighborhoods and explored streets.</p>
-            <GoogleSignIn onSignIn={signIn} />
-            <p className="notice" role="status">{notice}</p>
-          </div>
-        </div>
-      </section>}
+    <main className="connected">
+      <WalkMap key="connected" session={session} />
     </main>
   </>;
 }
