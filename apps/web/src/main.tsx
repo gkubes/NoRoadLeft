@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createRoot } from "react-dom/client";
 import type { LatLngTuple } from "leaflet";
-import { errorMessage, importWalk, neighborhoodsIn, seattleId, type Neighborhood, type RoadStatus } from "./api";
+import { deleteAccount, errorMessage, importWalk, neighborhoodsIn, seattleId, type Neighborhood, type RoadStatus } from "./api";
+import { Application, type ActivitySummary, type Destination } from "./Application";
 import { neighborhoodAt, roadColors, StreetMap, type MapView } from "./StreetMap";
 import { HowItWorksPage, LandingPage, PrivacyPage } from "./PublicPages";
-import { GarminLink, takeGarminResult } from "./GarminLink";
+import { takeGarminResult } from "./GarminLink";
 import "./styles.css";
 
 type Session = { token: string; cityId: string; areas: Neighborhood[] };
@@ -32,7 +33,15 @@ function Progress({ area }: { area?: Neighborhood }) {
 
 const roadStatuses: RoadStatus[] = ["completed", "partial", "unvisited"];
 
-function WalkMap({ session }: { session: Session | null }) {
+function WalkMap({
+  session,
+  onAreasChange,
+  onImport,
+}: {
+  session: Session;
+  onAreasChange: (areas: Neighborhood[]) => void;
+  onImport: (activity: ActivitySummary) => void;
+}) {
   const [areas, setAreas] = useState(session?.areas);
   const [view, setView] = useState<MapView | null>(() => {
     const initial = session?.areas.find((area) => area.properties.name === "Capitol Hill") ?? session?.areas[0];
@@ -109,7 +118,19 @@ function WalkMap({ session }: { session: Session | null }) {
       }
       const updated = await neighborhoodsIn(session.token, session.cityId, signal);
       if (signal.aborted) return;
+      const previous = new Map((areas ?? []).map((area) => [String(area.id), area]));
+      const changed = updated.filter((area) => area.properties.exploredLengthM > (previous.get(String(area.id))?.properties.exploredLengthM ?? 0));
+      const newlyExploredM = changed.reduce((total, area) => total + area.properties.exploredLengthM - (previous.get(String(area.id))?.properties.exploredLengthM ?? 0), 0);
       setAreas(updated);
+      onAreasChange(updated);
+      onImport({
+        id: result.id,
+        name: file.name.replace(/\.gpx$/i, "") || "Imported walk",
+        createdAt: new Date().toISOString(),
+        duplicate: result.duplicate,
+        newlyExploredM,
+        neighborhoods: changed.map((area) => area.properties.name),
+      });
       setNotice(result.duplicate ? "This walk was already imported." : "Walk imported. Progress updated.");
     } catch (error) {
       if (!signal.aborted) setNotice(errorMessage(error));
@@ -132,7 +153,6 @@ function WalkMap({ session }: { session: Session | null }) {
       <button className="button primary" disabled={!session || importing} onClick={() => fileInput.current?.click()}>
         Import a GPX walk
       </button>
-      {session && <GarminLink token={session.token} />}
       <input ref={fileInput} type="file" accept=".gpx,application/gpx+xml" hidden onChange={upload} />
       <p className="notice" role="status">{notice}</p>
       <p className="notice" role="status">{roadNotice}</p>
@@ -151,6 +171,8 @@ const garminResult = takeGarminResult();
 
 function App() {
   const [session, setSession] = useState<Session | null>(null);
+  const [destination, setDestination] = useState<Destination>("map");
+  const [activities, setActivities] = useState<ActivitySummary[]>([]);
   const [notice, setNotice] = useState(garminResult);
   const pending = useRef<AbortController | null>(null);
   const accessTitle = useRef<HTMLHeadingElement>(null);
@@ -173,6 +195,8 @@ function App() {
       const areas = await neighborhoodsIn(token, cityId, signal);
       if (!signal.aborted) {
         setSession({ token, cityId, areas });
+        setDestination("map");
+        setActivities([]);
         setNotice("");
       }
     } catch (error) {
@@ -187,19 +211,34 @@ function App() {
     return <LandingPage onSignIn={signIn} notice={notice} accessTitle={accessTitle} />;
   }
 
-  return <>
-    <header className="top">
-      <div className="brand"><img className="mark" src="/brand-mark.svg" alt="" />NoRoadLeft</div>
-      <button className="button quiet" onClick={() => {
-        pending.current?.abort();
-        disconnected.current = true;
-        setSession(null);
-      }}>Disconnect</button>
-    </header>
-    <main className="connected">
-      <WalkMap key="connected" session={session} />
-    </main>
-  </>;
+  const disconnect = () => {
+    pending.current?.abort();
+    disconnected.current = true;
+    setDestination("map");
+    setSession(null);
+  };
+
+  const removeAccount = async () => {
+    const controller = new AbortController();
+    pending.current = controller;
+    await deleteAccount(session.token, controller.signal);
+    setNotice("Account deletion was requested. Your saved application data is queued for removal.");
+    disconnect();
+  };
+
+  const updateAreas = (areas: Neighborhood[]) => setSession((current) => current ? { ...current, areas } : current);
+  const addActivity = (activity: ActivitySummary) => setActivities((current) => [activity, ...current.filter(({ id }) => id !== activity.id)]);
+
+  return <Application
+    destination={destination}
+    onNavigate={setDestination}
+    onDisconnect={disconnect}
+    onDeleteAccount={removeAccount}
+    token={session.token}
+    areas={session.areas}
+    activities={activities}
+    map={<WalkMap key="connected" session={session} onAreasChange={updateAreas} onImport={addActivity} />}
+  />;
 }
 
 createRoot(document.getElementById("root")!).render(<App />);

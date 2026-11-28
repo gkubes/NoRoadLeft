@@ -38,12 +38,16 @@ export function GarminLink({ token }: { token: string }) {
     }
   }
 
-  if (!status?.available && !notice) return null;
-  return <section aria-label="Garmin Connect">
-    {status?.available && <button className="button secondary" type="button" disabled={busy}
+  return <article>
+    <div className="connection-icon">GC</div>
+    <div>
+      <h3>Garmin Connect</h3>
+      <p>{status ? (status.linked ? "Connected" : status.available ? "Link your Garmin account" : "Account linking unavailable") : notice ? "Cannot check connection" : "Checking connection…"}</p>
+      {notice && <p role="status">{notice}</p>}
+    </div>
+    {status?.available && <button className="button secondary garmin-link-action" type="button" disabled={busy}
       onClick={() => void changeLink()}>{status.linked ? "Disconnect Garmin" : "Connect Garmin"}</button>}
-    {notice && <p className="notice" role="status">{notice}</p>}
-  </section>;
+  </article>;
 }
 
 const results = new Map([
