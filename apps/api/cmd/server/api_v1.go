@@ -202,11 +202,34 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 			op.Errors = append(op.Errors, http.StatusNotFound)
 		}
 		op.Middlewares = huma.Middlewares{requireBearer(api, verify)}
+		if op.OperationID != "delete-account" {
+			op.Errors = append(op.Errors, http.StatusForbidden, http.StatusServiceUnavailable)
+			op.Middlewares = append(op.Middlewares, func(ctx huma.Context, next func(huma.Context)) {
+				user := ctx.Context().Value(authenticatedUserKey{}).(userID)
+				if err := store.checkEnrollment(ctx.Context(), user); err != nil {
+					huma.WriteErr(api, ctx, err.GetStatus(), err.Error())
+					return
+				}
+				next(ctx)
+			})
+		}
 		if op.OperationID == "create-activity-import" {
 			op.Middlewares = append(op.Middlewares, limitUpload(api))
 		}
 		return op
 	}
+	huma.Register(api, secure(huma.Operation{
+		OperationID: "delete-account", Method: http.MethodDelete, Path: "/api/v1/account",
+		Summary: "Unenroll and delete the authenticated account", Tags: []string{"account"},
+		Description:   "Immediately unenrolls the authenticated account and queues deletion of saved exploration and activity data. Repeated requests are safe. A minimal account marker prevents future sign-ins from recreating the account.",
+		DefaultStatus: http.StatusAccepted, Errors: []int{http.StatusServiceUnavailable},
+	}), func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+		user := ctx.Value(authenticatedUserKey{}).(userID)
+		if err := store.requestDeletion(ctx, user); err != nil {
+			return nil, err
+		}
+		return &struct{}{}, nil
+	})
 	huma.Register(api, secure(huma.Operation{OperationID: "list-cities", Method: http.MethodGet, Path: "/api/v1/cities", Summary: "List supported cities", Tags: []string{"cities"}}), func(context.Context, *struct{}) (*listCitiesResponse, error) {
 		var out listCitiesResponse
 		out.Body.Items = []City{{ID: seattleID, Slug: "seattle-wa", Name: "Seattle", Region: "WA", CountryCode: "US", NeighborhoodCount: len(seattle.Neighborhoods)}}
@@ -321,6 +344,9 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 			return nil, huma.Error422UnprocessableEntity(err.Error())
 		}
 		record, duplicate := state.beginImport(hash, track)
+		if record.ID == "" {
+			return nil, huma.Error403Forbidden("This account is unenrolled")
+		}
 		out := &importResponse{Status: http.StatusAccepted}
 		if duplicate {
 			out.Status = http.StatusOK

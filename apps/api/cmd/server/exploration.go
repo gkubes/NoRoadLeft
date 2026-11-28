@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -36,6 +35,7 @@ type apiState struct {
 	hashes  map[string]string
 	pending map[string]importRecord
 	path    string
+	deleted bool
 }
 
 func loadExploration(path string) (*apiState, error) {
@@ -69,11 +69,15 @@ func loadExploration(path string) (*apiState, error) {
 	return state, nil
 }
 
+func snapshotStagingPath(path string) string {
+	return path + ".tmp"
+}
+
 func writeSnapshot(path string, snapshot explorationSnapshot) error {
 	if path == "" {
 		return nil
 	}
-	file, err := os.CreateTemp(filepath.Dir(path), ".exploration-*")
+	file, err := os.OpenFile(snapshotStagingPath(path), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
 	if err != nil {
 		return err
 	}
@@ -93,7 +97,7 @@ func writeSnapshot(path string, snapshot explorationSnapshot) error {
 
 func (state *apiState) beginImport(hash string, track [][]position) (importRecord, bool) {
 	record, duplicate := state.reserveImport(hash)
-	if !duplicate {
+	if !duplicate && record.ID != "" {
 		go state.finishImport(record, track)
 	}
 	return record, duplicate
@@ -102,6 +106,9 @@ func (state *apiState) beginImport(hash string, track [][]position) (importRecor
 func (state *apiState) reserveImport(hash string) (importRecord, bool) {
 	state.mu.Lock()
 	defer state.mu.Unlock()
+	if state.deleted {
+		return importRecord{}, false
+	}
 	if id, found := state.hashes[hash]; found {
 		if record, complete := state.Imports[id]; complete {
 			return record, true
@@ -122,12 +129,19 @@ func (state *apiState) reserveImport(hash string) (importRecord, bool) {
 func (state *apiState) finishImport(record importRecord, track [][]position) {
 	record.Status = "processing"
 	state.mu.Lock()
+	if state.deleted {
+		state.mu.Unlock()
+		return
+	}
 	state.pending[record.ID] = record
 	state.mu.Unlock()
 	record.Matches = seattle.match(track)
 
 	state.mu.Lock()
 	defer state.mu.Unlock()
+	if state.deleted {
+		return
+	}
 	next := state.explorationSnapshot
 	next.Coverage = maps.Clone(next.Coverage)
 	next.Imports = maps.Clone(next.Imports)

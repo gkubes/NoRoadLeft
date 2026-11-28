@@ -8,6 +8,7 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/labstack/echo-prometheus v0.0.1
 	github.com/labstack/echo/v5 v5.4.7
+	github.com/lib/pq v1.10.9
 	github.com/muktihari/fit v0.28.7
 	github.com/prometheus/client_golang v1.23.2
 )
