@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import { createRoot } from "react-dom/client";
 import type { LatLngTuple } from "leaflet";
 import { deleteAccount, createBrowserSession, endBrowserSession, SessionRequiredError, errorMessage, importWalk, neighborhoodsIn, seattleId, type Neighborhood, type RoadStatus } from "./api";
-import { Application, type ActivitySummary, type Destination } from "./Application";
+import { Application, type Destination } from "./Application";
 import { neighborhoodAt, roadColors, StreetMap, type MapView } from "./StreetMap";
 import { formatPercent, LocationTargetButton } from "./LiveViewControls";
 import { HowItWorksPage, LandingPage, PrivacyPage } from "./PublicPages";
@@ -31,11 +31,9 @@ const roadStatuses: RoadStatus[] = ["completed", "partial", "unvisited"];
 function WalkMap({
   session,
   onAreasChange,
-  onImport,
 }: {
   session: Session;
   onAreasChange: (areas: Neighborhood[]) => void;
-  onImport: (activity: ActivitySummary) => void;
 }) {
   const [areas, setAreas] = useState(session?.areas);
   const [view, setView] = useState<MapView | null>(() => {
@@ -115,19 +113,8 @@ function WalkMap({
       }
       const updated = await neighborhoodsIn(session.cityId, signal);
       if (signal.aborted) return;
-      const previous = new Map((areas ?? []).map((area) => [String(area.id), area]));
-      const changed = updated.filter((area) => area.properties.exploredLengthM > (previous.get(String(area.id))?.properties.exploredLengthM ?? 0));
-      const newlyExploredM = changed.reduce((total, area) => total + area.properties.exploredLengthM - (previous.get(String(area.id))?.properties.exploredLengthM ?? 0), 0);
       setAreas(updated);
       onAreasChange(updated);
-      onImport({
-        id: result.id,
-        name: file.name.replace(/\.gpx$/i, "") || "Imported walk",
-        createdAt: new Date().toISOString(),
-        duplicate: result.duplicate,
-        newlyExploredM,
-        neighborhoods: changed.map((area) => area.properties.name),
-      });
       setNotice(result.duplicate ? "This walk was already imported." : "Walk imported. Progress updated.");
     } catch (error) {
       if (!signal.aborted) setNotice(errorMessage(error));
@@ -178,7 +165,6 @@ try {
 function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [destination, setDestination] = useState<Destination>("map");
-  const [activities, setActivities] = useState<ActivitySummary[]>([]);
   const [notice, setNotice] = useState(garminResult);
   const [sessionNotice, setSessionNotice] = useState("");
   const [garminNotice, setGarminNotice] = useState(garminResult);
@@ -205,7 +191,6 @@ function App() {
       if (!signal.aborted) {
         setSession({ cityId, areas });
         setDestination(garminResult ? "settings" : "map");
-        setActivities([]);
         setNotice("");
       }
     } catch (error) {
@@ -253,7 +238,6 @@ function App() {
   };
 
   const updateAreas = (areas: Neighborhood[]) => setSession((current) => current ? { ...current, areas } : current);
-  const addActivity = (activity: ActivitySummary) => setActivities((current) => [activity, ...current.filter(({ id }) => id !== activity.id)]);
 
   return <Application
     destination={destination}
@@ -263,8 +247,7 @@ function App() {
     garminNotice={garminNotice}
     sessionNotice={sessionNotice}
     areas={session.areas}
-    activities={activities}
-    map={<WalkMap key="connected" session={session} onAreasChange={updateAreas} onImport={addActivity} />}
+    map={<WalkMap key="connected" session={session} onAreasChange={updateAreas} />}
   />;
 }
 
