@@ -27,7 +27,7 @@ func (s testBrowserSessions) revoke(_ context.Context, hash [32]byte) error {
 }
 
 func TestBrowserSessionAndBearerAuthentication(t *testing.T) {
-	store := newUserExploration("")
+	store := newUserExploration(nil)
 	store.sessions = testBrowserSessions{}
 	server, api := newAPI(store, func(_ context.Context, token string) userID {
 		if token == "valid" {

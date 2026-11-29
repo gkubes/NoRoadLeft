@@ -1,12 +1,10 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"sync"
 	"time"
@@ -34,65 +32,25 @@ type apiState struct {
 	explorationSnapshot
 	hashes  map[string]string
 	pending map[string]importRecord
-	path    string
+	storage explorationStorage
 	deleted bool
 }
 
-func loadExploration(path string) (*apiState, error) {
-	state := &apiState{
-		explorationSnapshot: explorationSnapshot{RoadDataRevision: seattle.RoadDataRevision,
+func newExplorationState(user userID, storage explorationStorage) *apiState {
+	return &apiState{
+		explorationSnapshot: explorationSnapshot{Owner: user, RoadDataRevision: seattle.RoadDataRevision,
 			Coverage: map[string][]interval{}, Imports: map[string]importRecord{}},
-		hashes: map[string]string{}, pending: map[string]importRecord{}, path: path,
+		hashes: map[string]string{}, pending: map[string]importRecord{}, storage: storage,
 	}
-	if path == "" {
-		return state, nil
-	}
-	content, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return state, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal(content, &state.explorationSnapshot); err != nil {
-		return nil, err
-	}
-	if state.RoadDataRevision != seattle.RoadDataRevision {
-		return nil, errors.New("stored progress belongs to another road-data revision")
-	}
-	if state.Coverage == nil || state.Imports == nil {
-		return nil, errors.New("invalid exploration snapshot")
-	}
-	for id, record := range state.Imports {
-		state.hashes[record.Hash] = id
-	}
-	return state, nil
 }
 
-func snapshotStagingPath(path string) string {
-	return path + ".tmp"
-}
-
-func writeSnapshot(path string, snapshot explorationSnapshot) error {
-	if path == "" {
+func (state *apiState) persist(snapshot explorationSnapshot) error {
+	if state.storage == nil {
 		return nil
 	}
-	file, err := os.OpenFile(snapshotStagingPath(path), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	defer file.Close()
-	if err := json.NewEncoder(file).Encode(snapshot); err != nil {
-		return err
-	}
-	if err := file.Sync(); err != nil {
-		return err
-	}
-	if err := file.Close(); err != nil {
-		return err
-	}
-	return os.Rename(file.Name(), path)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return state.storage.save(ctx, snapshot)
 }
 
 func (state *apiState) beginImport(hash string, track [][]position) (importRecord, bool) {
@@ -165,7 +123,7 @@ func (state *apiState) finishImport(record importRecord, track [][]position) {
 		next.Revision++
 	}
 	next.Imports[record.ID] = record
-	if err := writeSnapshot(state.path, next); err != nil {
+	if err := state.persist(next); err != nil {
 		record.Status = "failed"
 		state.pending[record.ID] = record
 		delete(state.hashes, record.Hash)

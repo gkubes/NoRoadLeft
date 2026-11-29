@@ -430,7 +430,7 @@ func (store *userExploration) importGarminActivity(ctx context.Context, user use
 		store.mu.Unlock()
 		return false, err
 	}
-	state, err := store.loadUser(user)
+	state, err := store.loadUser(ctx, user)
 	store.mu.Unlock()
 	if err != nil {
 		return false, errors.New("cannot load exploration state")

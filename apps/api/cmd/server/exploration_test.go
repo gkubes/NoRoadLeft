@@ -5,7 +5,6 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -98,11 +97,8 @@ func TestRoadsPaginateFilterAndValidateCache(t *testing.T) {
 }
 
 func TestWalkUpdatesLengthWeightedProgressAndSurvivesRestart(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "progress.json")
-	state, err := loadExploration(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	storage := newTestExplorationStorage()
+	state := newExplorationState(testUser, storage)
 	server := newServer(testUserExploration(state), verifyTestBearer)
 	view := func(server http.Handler) neighborhoodProperties {
 		response := v1Request(t, server, http.MethodGet, capitolHillPath, nil, "")
@@ -136,7 +132,7 @@ func TestWalkUpdatesLengthWeightedProgressAndSurvivesRestart(t *testing.T) {
 	if oldETag == "" || oldETag == newETag {
 		t.Fatal("progress updates must change the roads cache validator")
 	}
-	reloaded, err := loadExploration(path)
+	reloaded, err := newUserExploration(storage).forUser(testUser)
 	if err != nil {
 		t.Fatal(err)
 	}

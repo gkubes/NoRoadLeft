@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -43,7 +42,8 @@ func (queue testUserDeletionQueue) complete(_ context.Context, user userID) erro
 }
 
 func TestAccountDeletionUnenrollsAndPurgesOnlyTheCaller(t *testing.T) {
-	store := newUserExploration(filepath.Join(t.TempDir(), "exploration.json"))
+	storage := newTestExplorationStorage()
+	store := newUserExploration(storage)
 	queue := testUserDeletionQueue{}
 	store.deletions = queue
 	alice := identityUser("test", "alice")
@@ -74,9 +74,8 @@ func TestAccountDeletionUnenrollsAndPurgesOnlyTheCaller(t *testing.T) {
 		t.Fatal(err)
 	}
 	pendingImport, _ := aliceState.reserveImport("pending")
-	legacyStaging := filepath.Join(filepath.Dir(aliceState.path), ".exploration-interrupted")
-	for _, path := range []string{aliceState.path, bobState.path, snapshotStagingPath(aliceState.path), legacyStaging} {
-		if err := os.WriteFile(path, []byte(`{"Owner":"`+string(alice)+`",`), 0600); err != nil {
+	for _, state := range []*apiState{aliceState, bobState} {
+		if err := storage.save(t.Context(), state.explorationSnapshot); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -93,7 +92,7 @@ func TestAccountDeletionUnenrollsAndPurgesOnlyTheCaller(t *testing.T) {
 	if !queue[alice] {
 		t.Fatal("deletion did not queue cleanup")
 	}
-	if _, err := os.Stat(aliceState.path); err != nil {
+	if _, found, err := storage.load(t.Context(), alice); err != nil || !found {
 		t.Fatalf("request performed synchronous cleanup: %v", err)
 	}
 
@@ -104,18 +103,16 @@ func TestAccountDeletionUnenrollsAndPurgesOnlyTheCaller(t *testing.T) {
 	if record, _ := aliceState.reserveImport("after-purge"); record.ID != "" {
 		t.Fatal("stale state accepted an import after cleanup")
 	}
-	for _, path := range []string{aliceState.path, snapshotStagingPath(aliceState.path), legacyStaging} {
-		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("expected %s to be erased, stat error = %v", path, err)
-		}
+	if _, found, err := storage.load(t.Context(), alice); err != nil || found {
+		t.Fatalf("deleted user's snapshot still exists or load failed: %v", err)
 	}
-	if _, err := os.Stat(bobState.path); err != nil {
-		t.Fatal(err)
+	if _, found, err := storage.load(t.Context(), bob); err != nil || !found {
+		t.Fatalf("other user's snapshot was lost: %v", err)
 	}
 	if queue[alice] || store.states[alice] != nil || len(aliceState.pending) != 0 {
 		t.Fatal("cleanup left pending work or cached account data")
 	}
-	restarted := newUserExploration(store.path)
+	restarted := newUserExploration(storage)
 	restarted.deletions = queue
 	server, _ = newAPI(restarted, verify)
 	request(http.MethodGet, "/api/v1/cities", "alice", http.StatusForbidden)
@@ -132,21 +129,17 @@ func TestAccountDeletionUnenrollsAndPurgesOnlyTheCaller(t *testing.T) {
 }
 
 func TestUserDeletionRetriesFailedCleanupAfterRestart(t *testing.T) {
-	base := filepath.Join(t.TempDir(), "exploration.json")
+	storage := newTestExplorationStorage()
 	user := identityUser("test", "alice")
 	queue := testUserDeletionQueue{user: true}
-	store := newUserExploration(base)
+	store := newUserExploration(storage)
 	store.deletions = queue
-	if err := os.WriteFile(base+".users", nil, 0600); err != nil {
-		t.Fatal(err)
-	}
+	storage.purgeErr = errors.New("storage unavailable")
 	if err := store.processUserDeletions(t.Context()); err == nil || !queue[user] {
 		t.Fatal("failed cleanup should remain pending")
 	}
-	if err := os.Remove(base + ".users"); err != nil {
-		t.Fatal(err)
-	}
-	restarted := newUserExploration(base)
+	storage.purgeErr = nil
+	restarted := newUserExploration(storage)
 	restarted.deletions = queue
 	if err := restarted.processUserDeletions(t.Context()); err != nil || queue[user] {
 		t.Fatalf("cleanup did not finish after restart: %v", err)

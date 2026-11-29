@@ -13,7 +13,7 @@ func TestGarminActivityWebhookContract(t *testing.T) {
 	const key = "0123456789abcdefghijklmnopqrstuv"
 	const callback = "https://apis.garmin.com/wellness-api/rest/activityFile?id=1&token=example"
 	const body = `{"activityFiles":[{"userId":"user","activityId":1,"callbackURL":"` + callback + `","fileType":"FIT","activityType":"WALKING","summaryId":"example-file"}]}`
-	store := newUserExploration("")
+	store := newUserExploration(nil)
 	store.garmin = &garminLinker{webhookKey: key}
 	server, api := newAPI(store, nil)
 	op := api.OpenAPI().Paths[garminActivityPath].Post

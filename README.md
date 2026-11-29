@@ -74,18 +74,18 @@ Use Go 1.26 or later. Set and export `GOOGLE_OAUTH_CLIENT_ID` before starting th
 
 ```sh
 cd apps/api
-EXPLORATION_FILE=exploration.json go run ./cmd/server
+go run ./cmd/server
 ```
 
-The service binds to `127.0.0.1:8080` by default and uses a bundled Seattle road and boundary snapshot. Set `EXPLORATION_FILE` to a path on writable persistent storage. New Google accounts save completed imports and street coverage in separate files under `<EXPLORATION_FILE>.users`. With no path set, progress lasts for the lifetime of the process.
+The service binds to `127.0.0.1:8080` by default and uses a bundled Seattle road and boundary snapshot. The API saves completed activity imports and street coverage per account in PostgreSQL.
 
 The server requires PostgreSQL and `GOOGLE_OAUTH_CLIENT_ID`. Set it to the OAuth web client ID used by the sign-in client. Send the Google OpenID Connect ID token as `Authorization: Bearer <id_token>` over HTTPS. The API verifies the token and identifies the account by its verified issuer and subject. Each enrolled Google account has its own exploration data.
 
 The browser exchanges the Google ID token once at `POST /api/v1/session`. The API issues the opaque, host-only `__Host-nrl_session` cookie with `Secure`, `HttpOnly`, and `SameSite=Lax`. Sessions expire after eight hours and are revoked on sign-out. The app uses HTTPS and sends `X-NoRoadLeft-Request: browser` on cookie-authenticated writes. API clients can keep using the Google bearer token directly.
 
-Set `DATABASE_URL` to the PostgreSQL connection URL before starting the API. The API also accepts the Helm chart’s `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER`, and `DATABASE_PASSWORD` settings when `DATABASE_URL` is unset. PostgreSQL must be reachable at startup and the configured role must be able to create the `pending_user_deletes` table. For a local PostgreSQL instance without TLS, a sample URL is `postgres://localhost/noroadleft?sslmode=disable`.
+Set `DATABASE_URL` to the PostgreSQL connection URL before starting the API. The API also accepts the Helm chart’s `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER`, and `DATABASE_PASSWORD` settings when `DATABASE_URL` is unset. PostgreSQL must be reachable at startup and the configured role must be able to create the application tables, including `user_exploration`. For a local PostgreSQL instance without TLS, a sample URL is `postgres://localhost/noroadleft?sslmode=disable`.
 
-Back up the `<EXPLORATION_FILE>.users` directory to retain per-user progress. Run one API process per exploration path.
+Back up PostgreSQL to retain activity history and progress. Run one API process per database because the API caches exploration state in memory.
 
 To build a standalone API binary:
 
@@ -93,7 +93,7 @@ To build a standalone API binary:
 cd apps/api
 go mod download
 go build -o bin/noroadleft-server ./cmd/server
-EXPLORATION_FILE=exploration.json ./bin/noroadleft-server
+./bin/noroadleft-server
 ```
 
 The service exposes the Huma OpenAPI specification and Prometheus metrics. Try:
@@ -157,7 +157,7 @@ docker run --rm --network noroadleft -e GOOGLE_OAUTH_CLIENT_ID \
   -p 127.0.0.1:8080:8080 noroadleft-web:local
 ```
 
-Open `http://localhost:8080` and add that origin to the Google OAuth web client. The Nginx frontend serves the React build and proxies `/api/v1/`, API docs, and metrics on the same origin. Set the frontend's `API_UPSTREAM` to the API hostname and port if you use a different container name or network alias. Mount a writable volume in the API container and set `EXPLORATION_FILE` to a path in it to retain progress across container restarts.
+Open `http://localhost:8080` and add that origin to the Google OAuth web client. The Nginx frontend serves the React build and proxies `/api/v1/`, API docs, and metrics on the same origin. Set the frontend's `API_UPSTREAM` to the API hostname and port if you use a different container name or network alias. Keep the PostgreSQL database on persistent storage to retain progress across container restarts.
 
 ### Deploy with Helm
 

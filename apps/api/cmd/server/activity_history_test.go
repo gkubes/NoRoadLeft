@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -13,8 +12,8 @@ func TestActivityHistoryPaginatesSavedImportsForTheAuthenticatedUser(t *testing.
 	const path = "/api/v1/activities"
 	alice := identityUser("test", "alice")
 	bob := identityUser("test", "bob")
-	file := filepath.Join(t.TempDir(), "exploration.json")
-	store := newUserExploration(file)
+	storage := newTestExplorationStorage()
+	store := newUserExploration(storage)
 	state, err := store.forUser(alice)
 	if err != nil {
 		t.Fatal(err)
@@ -26,11 +25,11 @@ func TestActivityHistoryPaginatesSavedImportsForTheAuthenticatedUser(t *testing.
 	state.Imports[older] = importRecord{ID: older, Status: "completed", CreatedAt: date, Hash: "legacy-gpx"}
 	state.Imports[newer] = importRecord{ID: newer, Status: "completed", CreatedAt: date, Hash: "garmin:legacy", NewlyExploredM: 42}
 	state.Imports[incomplete] = importRecord{ID: incomplete, Status: "failed", CreatedAt: date}
-	if err := writeSnapshot(state.path, state.explorationSnapshot); err != nil {
+	if err := storage.save(t.Context(), state.explorationSnapshot); err != nil {
 		t.Fatal(err)
 	}
 
-	server, api := newAPI(newUserExploration(file), func(_ context.Context, token string) userID {
+	server, api := newAPI(newUserExploration(storage), func(_ context.Context, token string) userID {
 		return map[string]userID{"alice": alice, "bob": bob}[token]
 	})
 	request := func(token, query string, status int) *httptest.ResponseRecorder {

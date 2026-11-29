@@ -12,7 +12,7 @@ The Go API lives in `apps/api/`. The React and TypeScript browser app and its Ng
 
 Use Go 1.25+. See the README for API connection settings.
 
-From `apps/api`, run `EXPLORATION_FILE=exploration.json go run ./cmd/server`. Build with `go build -o bin/noroadleft-server ./cmd/server`, test with `go test -race ./...`, lint with `go vet ./...`, and format with `gofmt -w cmd/server`.
+From `apps/api`, run `go run ./cmd/server`. Build with `go build -o bin/noroadleft-server ./cmd/server`, test with `go test -race ./...`, lint with `go vet ./...`, and format with `gofmt -w cmd/server`.
 
 After changing a Huma operation, regenerate the OpenAPI document with the command in the README. Before committing, run the configured checks and `git status --short`.
 

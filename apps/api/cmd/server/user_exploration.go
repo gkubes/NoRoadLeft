@@ -2,12 +2,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
-	"os"
-	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -16,43 +11,46 @@ import (
 
 type userExploration struct {
 	mu        sync.Mutex
-	path      string
+	storage   explorationStorage
 	states    map[userID]*apiState
 	deletions userDeletionQueue
 	garmin    *garminLinker
 	sessions  browserSessions
 }
 
-func newUserExploration(path string) *userExploration {
-	return &userExploration{path: path, states: make(map[userID]*apiState)}
+func newUserExploration(storage explorationStorage) *userExploration {
+	return &userExploration{storage: storage, states: make(map[userID]*apiState)}
 }
 
 func (store *userExploration) forUser(user userID) (*apiState, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
-	return store.loadUser(user)
+	return store.loadUser(context.Background(), user)
 }
 
-func (store *userExploration) loadUser(user userID) (*apiState, error) {
+func (store *userExploration) loadUser(ctx context.Context, user userID) (*apiState, error) {
 	if state := store.states[user]; state != nil {
 		return state, nil
 	}
-	var path string
-	if store.path != "" {
-		dir := store.path + ".users"
-		if err := os.MkdirAll(dir, 0700); err != nil {
+	state := newExplorationState(user, store.storage)
+	if store.storage != nil {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		snapshot, found, err := store.storage.load(ctx, user)
+		if err != nil {
 			return nil, err
 		}
-		path = store.userPath(user)
+		if found {
+			if snapshot.Owner != user || snapshot.RoadDataRevision != seattle.RoadDataRevision ||
+				snapshot.Coverage == nil || snapshot.Imports == nil {
+				return nil, errors.New("invalid exploration snapshot for user or road-data revision")
+			}
+			state.explorationSnapshot = snapshot
+			for id, record := range snapshot.Imports {
+				state.hashes[record.Hash] = id
+			}
+		}
 	}
-	state, err := loadExploration(path)
-	if err != nil {
-		return nil, err
-	}
-	if state.Owner != "" && state.Owner != user {
-		return nil, errors.New("exploration file belongs to another user")
-	}
-	state.Owner = user
 	store.states[user] = state
 	return state, nil
 }
@@ -72,7 +70,7 @@ func (store *userExploration) forRequest(ctx context.Context) (*apiState, error)
 	if err := store.checkEnrollment(ctx, user); err != nil {
 		return nil, err
 	}
-	state, err := store.loadUser(user)
+	state, err := store.loadUser(ctx, user)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("Cannot load exploration state")
 	}
@@ -107,11 +105,7 @@ func (store *userExploration) requestDeletion(ctx context.Context, user userID) 
 	return nil
 }
 
-func (store *userExploration) userPath(user userID) string {
-	return filepath.Join(store.path+".users", string(user)+".json")
-}
-
-func (store *userExploration) purgeUser(user userID) error {
+func (store *userExploration) purgeUser(ctx context.Context, user userID) error {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	if state := store.states[user]; state != nil {
@@ -124,58 +118,10 @@ func (store *userExploration) purgeUser(user userID) error {
 		delete(store.states, user)
 	}
 
-	if store.path == "" {
+	if store.storage == nil {
 		return nil
 	}
-	path := store.userPath(user)
-	dir, err := os.Open(filepath.Dir(path))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	// The staging file can survive an interrupted snapshot write.
-	for _, file := range []string{path, snapshotStagingPath(path)} {
-		if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	entries, err := dir.ReadDir(-1)
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		if !entry.Type().IsRegular() || !strings.HasPrefix(entry.Name(), ".exploration-") {
-			continue
-		}
-		if err := removeLegacyStagingFile(filepath.Join(dir.Name(), entry.Name()), user); err != nil {
-			return err
-		}
-	}
-	return dir.Sync()
-}
-
-// Older servers used anonymous staging filenames. Owner was encoded first,
-// so it can be read even if the rest of an interrupted write is incomplete.
-func removeLegacyStagingFile(path string, user userID) error {
-	file, err := os.Open(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	decoder := json.NewDecoder(io.LimitReader(file, 128))
-	start, _ := decoder.Token()
-	field, _ := decoder.Token()
-	owner, _ := decoder.Token()
-	file.Close()
-	if start == json.Delim('{') && field == "Owner" && owner == string(user) {
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	return nil
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return store.storage.purge(ctx, user)
 }

@@ -5,19 +5,17 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
 )
 
 func TestV1ExplorationIsScopedToTheAuthenticatedUser(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "exploration.json")
+	storage := newTestExplorationStorage()
 	a := identityUser("test-issuer", "a")
 	b := identityUser("test-issuer", "b")
 	verify := func(_ context.Context, token string) userID {
 		return map[string]userID{"a": a, "b": b}[token]
 	}
-	store := newUserExploration(path)
+	store := newUserExploration(storage)
 	server := newServer(store, verify)
 	asUser := func(token string) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -62,7 +60,7 @@ func TestV1ExplorationIsScopedToTheAuthenticatedUser(t *testing.T) {
 			Feature neighborhoodFeature
 		}](t, res).Feature.Properties.ExploredLengthM
 	}
-	for _, current := range []*userExploration{store, newUserExploration(path)} {
+	for _, current := range []*userExploration{store, newUserExploration(storage)} {
 		store = current
 		server = newServer(store, verify)
 		if progress(alice) <= 0 || progress(bob) != 0 {
@@ -91,25 +89,4 @@ func TestV1ExplorationIsScopedToTheAuthenticatedUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForImport(t, state, bobID)
-}
-
-func TestPerUserExplorationIgnoresLegacyFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "exploration.json")
-	const legacy = "old snapshot"
-	if err := os.WriteFile(path, []byte(legacy), 0600); err != nil {
-		t.Fatal(err)
-	}
-	store := newUserExploration(path)
-	user := identityUser(googleIssuer, "subject")
-	state, err := store.forUser(user)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state.Revision != 0 || state.path != filepath.Join(path+".users", string(user)+".json") {
-		t.Fatal("user did not get a fresh, separate exploration snapshot")
-	}
-	contents, err := os.ReadFile(path)
-	if err != nil || string(contents) != legacy {
-		t.Fatalf("legacy file changed: %v", err)
-	}
 }

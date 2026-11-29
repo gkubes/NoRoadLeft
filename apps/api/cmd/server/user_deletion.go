@@ -147,8 +147,7 @@ func (store *userExploration) processUserDeletions(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err := store.purgeUser(user); err != nil {
-			// Filesystem errors can include the user identifier in their paths.
+		if err := store.purgeUser(ctx, user); err != nil {
 			cleanupErr = errors.New("cannot purge user exploration data")
 			continue
 		}

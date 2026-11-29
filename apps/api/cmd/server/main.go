@@ -70,8 +70,6 @@ func main() {
 		logger.Error("cannot configure authentication", "error", err)
 		os.Exit(1)
 	}
-	path := os.Getenv("EXPLORATION_FILE")
-	store := newUserExploration(path)
 	startup, cancelStartup := context.WithTimeout(context.Background(), 10*time.Second)
 	deletions, err := openUserDeletions(startup, deletionDatabaseURL())
 	cancelStartup()
@@ -80,6 +78,14 @@ func main() {
 		os.Exit(1)
 	}
 	defer deletions.db.Close()
+	startup, cancelStartup = context.WithTimeout(context.Background(), 10*time.Second)
+	storage, err := openPostgresExploration(startup, deletions.db)
+	cancelStartup()
+	if err != nil {
+		logger.Error("cannot initialize PostgreSQL exploration storage")
+		os.Exit(1)
+	}
+	store := newUserExploration(storage)
 	store.deletions = deletions
 	store.sessions = postgresBrowserSessions{db: deletions.db}
 	ctx, cancel := context.WithCancel(context.Background())

@@ -181,10 +181,7 @@ func TestOpenAPIV1Contract(t *testing.T) {
 
 func testServer(t *testing.T) http.Handler {
 	t.Helper()
-	state, err := loadExploration("")
-	if err != nil {
-		t.Fatal(err)
-	}
+	state := newExplorationState(testUser, nil)
 	return newServer(testUserExploration(state), verifyTestBearer)
 }
 

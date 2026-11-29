@@ -15,7 +15,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -90,7 +89,7 @@ func TestGarminOAuthProtocol(t *testing.T) {
 
 func TestGarminCallbackContract(t *testing.T) {
 	const state = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-	server, api := newAPI(newUserExploration(""), func(_ context.Context, token string) userID {
+	server, api := newAPI(newUserExploration(nil), func(_ context.Context, token string) userID {
 		if token == "test" {
 			return "test-user"
 		}
@@ -256,7 +255,7 @@ func TestGarminLinkPersistence(t *testing.T) {
 		}
 		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
-	store := newUserExploration(filepath.Join(t.TempDir(), "exploration.json"))
+	store := newUserExploration(newTestExplorationStorage())
 	store.garmin = g
 	server, _ := newAPI(store, func(_ context.Context, token string) userID {
 		if token == "alice" {
@@ -371,7 +370,7 @@ func TestGarminLinkPersistence(t *testing.T) {
 	if err := store.runGarminActivity(ctx, slog.Default()); err != nil || downloads != 2 {
 		t.Fatalf("duplicate file was downloaded: %d, %v", downloads, err)
 	}
-	exploration, err := newUserExploration(store.path).forUser(alice)
+	exploration, err := newUserExploration(store.storage).forUser(alice)
 	if err != nil || len(exploration.Imports) != 1 {
 		t.Fatalf("expected one persisted import: %v", err)
 	}
