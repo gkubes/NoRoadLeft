@@ -41,9 +41,12 @@ func (store *userExploration) loadUser(ctx context.Context, user userID) (*apiSt
 			return nil, err
 		}
 		if found {
-			if snapshot.Owner != user || snapshot.RoadDataRevision != seattle.RoadDataRevision ||
+			if snapshot.Owner != user ||
 				snapshot.Coverage == nil || snapshot.Imports == nil {
 				return nil, errors.New("invalid exploration snapshot for user or road-data revision")
+			}
+			if err := seattle.upgradeCoverage(&snapshot); err != nil {
+				return nil, err
 			}
 			state.explorationSnapshot = snapshot
 			for id, record := range snapshot.Imports {

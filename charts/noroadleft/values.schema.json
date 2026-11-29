@@ -127,6 +127,55 @@
         }
       }
     },
+    "geoRefresh": {
+      "type": "object",
+      "properties": {
+        "areas": {
+          "description": "Area sources and the GeoJSON properties used for boundary IDs and names.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "boundaryIdProperty": {
+                "type": "string"
+              },
+              "boundaryNameProperty": {
+                "type": "string"
+              },
+              "boundaryURL": {
+                "type": "string"
+              },
+              "roadURL": {
+                "type": "string"
+              },
+              "slug": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "enabled": {
+          "description": "Run the weekly geographic dataset refresh CronJob.",
+          "type": "boolean"
+        },
+        "existingClaim": {
+          "description": "Existing writable PVC for candidate snapshots. Empty provisions a claim.",
+          "type": "string"
+        },
+        "image": {
+          "description": "Fully qualified refresh image. Empty uses the API repository with a -geo-refresh suffix and the API tag.",
+          "type": "string"
+        },
+        "schedule": {
+          "description": "Cron schedule, evaluated in UTC.",
+          "type": "string"
+        },
+        "storageSize": {
+          "description": "Storage request for the provisioned refresh claim.",
+          "type": "string"
+        }
+      }
+    },
     "global": {
       "type": "object",
       "properties": {

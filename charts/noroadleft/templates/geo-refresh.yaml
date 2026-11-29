@@ -1,0 +1,92 @@
+{{- if .Values.geoRefresh.enabled }}
+{{- $name := printf "%s-geo-refresh" (include "noroadleft.fullname" . | trunc 40 | trimSuffix "-") }}
+{{- $claim := default $name .Values.geoRefresh.existingClaim }}
+{{- $image := .Values.geoRefresh.image }}
+{{- if not $image }}
+  {{- $tag := required "image.tag is required when geoRefresh.image is empty" .Values.image.tag }}
+  {{- if hasPrefix "@" $tag }}
+    {{- fail "geoRefresh.image is required when the API image uses a digest" }}
+  {{- end }}
+  {{- $image = printf "%s-geo-refresh:%s" (include "noroadleft.imageRepository" .) $tag }}
+{{- end }}
+{{- if not .Values.geoRefresh.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $claim }}
+  labels:
+    {{- include "noroadleft.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: {{ .Values.geoRefresh.storageSize | quote }}
+---
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "noroadleft.labels" . | nindent 4 }}
+data:
+  areas.json: {{ required "geoRefresh.areas must contain at least one area" .Values.geoRefresh.areas | toJson | quote }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "noroadleft.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.geoRefresh.schedule | quote }}
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 3600
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          {{- with (concat .Values.global.imagePullSecrets .Values.imagePullSecrets) }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: refresh
+              image: {{ $image | quote }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              args: ["/config/areas.json", "/snapshots", "/app/baselines"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 250m
+                  memory: 256Mi
+                limits:
+                  memory: 1Gi
+              volumeMounts:
+                - {name: config, mountPath: /config, readOnly: true}
+                - {name: snapshots, mountPath: /snapshots}
+          volumes:
+            - name: config
+              configMap:
+                name: {{ $name }}
+            - name: snapshots
+              persistentVolumeClaim:
+                claimName: {{ $claim | quote }}
+{{- end }}

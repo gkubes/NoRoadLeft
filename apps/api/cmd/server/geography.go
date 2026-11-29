@@ -29,21 +29,24 @@ type area struct {
 }
 
 type street struct {
-	ID, Name, Class string
-	Coordinates     []position
-	LengthM         float64
-	NeighborhoodIDs []string
-	bounds          bounds
+	ID, Name, Class       string
+	Coordinates           []position
+	LengthM               float64
+	NeighborhoodIDs       []string
+	HasSidewalk           bool
+	CoverageSinceRevision int
+	bounds                bounds
 }
 
 type geography struct {
 	Revisions
-	bounds        bounds
-	Neighborhoods []area
-	Roads         []street
-	areas         map[string]*area
-	streets       map[string]*street
-	grid          map[gridCell][]*street
+	AncestorRoadDataRevisions []string
+	bounds                    bounds
+	Neighborhoods             []area
+	Roads                     []street
+	areas                     map[string]*area
+	streets                   map[string]*street
+	grid                      map[gridCell][]*street
 }
 
 func loadSeattle() geography {
@@ -92,6 +95,29 @@ func loadSeattle() geography {
 }
 
 var seattle = loadSeattle()
+
+func (data geography) upgradeCoverage(snapshot *explorationSnapshot) error {
+	if snapshot.RoadDataRevision == data.RoadDataRevision {
+		return nil
+	}
+	revision := slices.Index(data.AncestorRoadDataRevisions, snapshot.RoadDataRevision)
+	if revision < 0 {
+		return fmt.Errorf("unsupported exploration road-data revision %q", snapshot.RoadDataRevision)
+	}
+	removeChanged := func(coverage map[string][]interval) {
+		for id := range coverage {
+			if road := data.streets[id]; road == nil || road.CoverageSinceRevision > revision {
+				delete(coverage, id)
+			}
+		}
+	}
+	removeChanged(snapshot.Coverage)
+	for _, record := range snapshot.Imports {
+		removeChanged(record.Matches)
+	}
+	snapshot.RoadDataRevision = data.RoadDataRevision
+	return nil
+}
 
 func emptyBounds() bounds { return bounds{180, 90, -180, -90} }
 
@@ -166,7 +192,7 @@ func (road *street) feature(coverage []interval) roadFeature {
 		status = "partial"
 	}
 	return roadFeature{Type: "Feature", ID: road.ID, Geometry: roadGeometry{Type: "LineString", Coordinates: road.Coordinates},
-		Properties: roadProperties{RoadSegmentID: road.ID, Name: road.Name, Class: road.Class, LengthM: road.LengthM,
+		Properties: roadProperties{RoadSegmentID: road.ID, Name: road.Name, Class: road.Class, LengthM: road.LengthM, HasSidewalk: road.HasSidewalk,
 			Status: status, CoveredLengthM: length, CoveragePercent: percent}}
 }
 

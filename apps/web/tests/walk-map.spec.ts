@@ -115,7 +115,7 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
               type: "LineString",
               coordinates: [[-122.325, 47.62], [-122.315, 47.63]],
             },
-            properties: { name: "Test Street", status: "completed" },
+            properties: { name: "Test Street", status: "completed", hasSidewalk: false },
           }],
           nextCursor: url.searchParams.has("cursor") ? undefined : "second-page",
         } });
@@ -193,6 +193,17 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
   await expect(page.getByText("Garmin Connect")).toBeVisible();
   await expect(page.locator(".connection-list")).not.toContainText("Google");
   await expect(page.locator(".connection-list")).not.toContainText("GPX file import");
+
+  const sidewalkFilter = page.getByRole("checkbox", { name: "Show only roads with mapped sidewalks" });
+  await sidewalkFilter.check();
+  const roadPagesBeforeFilter = roadPages;
+  await page.getByRole("button", { name: "Map" }).click();
+  await expect.poll(() => roadPages).toBe(roadPagesBeforeFilter + 2);
+  await expect(page.locator(".leaflet-roads-pane canvas")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Completion" })).toContainText("50%");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(sidewalkFilter).toBeChecked();
+  await sidewalkFilter.uncheck();
 
   await page.getByRole("button", { name: "Connect Garmin", exact: true }).click();
   await expect(page.getByText("Garmin is connected.", { exact: true })).toBeVisible();

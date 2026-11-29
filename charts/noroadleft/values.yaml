@@ -75,12 +75,12 @@ resources:
     # -- CPU requested by the API container.
     cpu: 100m
     # -- Memory requested by the API container.
-    memory: 128Mi
+    memory: 256Mi
   limits:
     # -- CPU limit for the API container.
     cpu: 500m
     # -- Memory limit for the API container.
-    memory: 256Mi
+    memory: 512Mi
 
 # -- Node selector for the API Pod.
 nodeSelector: {}
@@ -128,3 +128,22 @@ cnpg:
   enabled: true
   # -- Image pull Secrets for CloudNativePG. Set this separately because CNPG does not inherit `global.imagePullSecrets`.
   imagePullSecrets: []
+
+geoRefresh:
+  # -- Run the weekly geographic dataset refresh CronJob.
+  enabled: true
+  # -- Cron schedule, evaluated in UTC.
+  schedule: "0 4 * * 1"
+  # -- Fully qualified refresh image. Empty uses the API repository with a -geo-refresh suffix and the API tag.
+  image: ""
+  # -- Existing writable PVC for candidate snapshots. Empty provisions a claim.
+  existingClaim: ""
+  # -- Storage request for the provisioned refresh claim.
+  storageSize: 2Gi
+  # -- Area sources and the GeoJSON properties used for boundary IDs and names.
+  areas:
+    - slug: seattle
+      boundaryURL: "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Community_Reporting_Areas_ACS5Y10/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=geojson"
+      roadURL: "https://download.bbbike.org/osm/bbbike/Seattle/Seattle.osm.pbf"
+      boundaryIdProperty: CRA_NO
+      boundaryNameProperty: GEN_ALIAS

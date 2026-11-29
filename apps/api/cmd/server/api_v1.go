@@ -23,7 +23,7 @@ type City struct {
 	NeighborhoodCount int    `json:"neighborhoodCount" minimum:"1" example:"53"`
 }
 type Revisions struct {
-	RoadDataRevision     string `json:"roadDataRevision" example:"bbbike-seattle-2026-11-21-eligibility-v1"`
+	RoadDataRevision     string `json:"roadDataRevision" example:"bbbike-seattle-cd2f63becf6f-walking-v2"`
 	BoundaryDataRevision string `json:"boundaryDataRevision" example:"seattle-cra-acs5y10"`
 }
 type neighborhoodGeometry struct {
@@ -66,6 +66,7 @@ type roadProperties struct {
 	RoadSegmentID   string  `json:"roadSegmentId" format:"uuid"`
 	Name            string  `json:"name"`
 	Class           string  `json:"class"`
+	HasSidewalk     bool    `json:"hasSidewalk" doc:"Whether OpenStreetMap tags indicate at least one sidewalk along this segment."`
 	LengthM         float64 `json:"lengthM" minimum:"0"`
 	Status          string  `json:"status" enum:"unvisited,partial,completed"`
 	CoveredLengthM  float64 `json:"coveredLengthM" minimum:"0"`

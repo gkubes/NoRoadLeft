@@ -215,7 +215,7 @@ components:
           type: string
         roadDataRevision:
           examples:
-            - bbbike-seattle-2026-11-21-eligibility-v1
+            - bbbike-seattle-cd2f63becf6f-walking-v2
           type: string
         type:
           enum:
@@ -249,7 +249,7 @@ components:
           type: string
         roadDataRevision:
           examples:
-            - bbbike-seattle-2026-11-21-eligibility-v1
+            - bbbike-seattle-cd2f63becf6f-walking-v2
           type: string
         type:
           enum:
@@ -363,7 +363,7 @@ components:
           $ref: "#/components/schemas/NeighborhoodFeature"
         roadDataRevision:
           examples:
-            - bbbike-seattle-2026-11-21-eligibility-v1
+            - bbbike-seattle-cd2f63becf6f-walking-v2
           type: string
       required:
         - feature
@@ -419,7 +419,7 @@ components:
           type: string
         roadDataRevision:
           examples:
-            - bbbike-seattle-2026-11-21-eligibility-v1
+            - bbbike-seattle-cd2f63becf6f-walking-v2
           type: string
         slug:
           examples:
@@ -654,6 +654,9 @@ components:
           format: double
           minimum: 0
           type: number
+        hasSidewalk:
+          description: Whether OpenStreetMap tags indicate at least one sidewalk along this segment.
+          type: boolean
         lengthM:
           format: double
           minimum: 0
@@ -673,6 +676,7 @@ components:
         - roadSegmentId
         - name
         - class
+        - hasSidewalk
         - lengthM
         - status
         - coveredLengthM

@@ -51,6 +51,7 @@ type Props = {
   view: MapView;
   homeId?: string;
   grouped: boolean;
+  sidewalksOnly: boolean;
   location: L.LatLngTuple | null;
   onSelect: (id: string) => void;
   onExploreRegion: (center: L.LatLngTuple, zoom: number) => void;
@@ -58,7 +59,7 @@ type Props = {
   onStatus: (status: string) => void;
 };
 
-export function StreetMap({ areas, view, homeId, grouped, location, onSelect, onExploreRegion, onGrouped, onStatus }: Props) {
+export function StreetMap({ areas, view, homeId, grouped, sidewalksOnly, location, onSelect, onExploreRegion, onGrouped, onStatus }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const layers = useRef<ReturnType<typeof createMap> | null>(null);
   const selectedId = view.id;
@@ -204,7 +205,9 @@ export function StreetMap({ areas, view, homeId, grouped, location, onSelect, on
   }, [location]);
 
   useEffect(() => {
-    const roads = layers.current!.roads;
+    const { roads, context, map } = layers.current!;
+    if (sidewalksOnly) context.remove();
+    else context.addTo(map);
     roads.clearLayers();
     if (!selectedId) return;
     const controller = new AbortController();
@@ -217,7 +220,9 @@ export function StreetMap({ areas, view, homeId, grouped, location, onSelect, on
         do {
           const page = await roadPage(id, cursor, signal);
           if (signal.aborted) return;
-          roads.addData(page);
+          roads.addData(sidewalksOnly
+            ? { ...page, features: page.features.filter(({ properties }) => properties.hasSidewalk) }
+            : page);
           cursor = page.nextCursor;
         } while (cursor);
         onStatus("");
@@ -227,7 +232,7 @@ export function StreetMap({ areas, view, homeId, grouped, location, onSelect, on
     }
     void loadRoads();
     return () => controller.abort();
-  }, [selectedId, areas, onStatus]);
+  }, [selectedId, areas, sidewalksOnly, onStatus]);
 
   return <div id="map" ref={container} tabIndex={0} aria-label="Interactive map" />;
 }

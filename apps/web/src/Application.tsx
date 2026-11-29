@@ -188,7 +188,10 @@ function PlanWorkspace() {
   </section>;
 }
 
-function SettingsWorkspace({ garminNotice, onDeleteAccount }: { garminNotice: string; onDeleteAccount: () => Promise<void> }) {
+type SidewalkPreference = { sidewalksOnly: boolean; onSidewalksOnlyChange: (enabled: boolean) => void };
+
+function SettingsWorkspace({ garminNotice, onDeleteAccount, sidewalksOnly, onSidewalksOnlyChange }:
+  SidewalkPreference & { garminNotice: string; onDeleteAccount: () => Promise<void> }) {
   const [status, setStatus] = useState("");
   const [deleting, setDeleting] = useState(false);
   async function removeAccount() {
@@ -202,6 +205,12 @@ function SettingsWorkspace({ garminNotice, onDeleteAccount }: { garminNotice: st
     <div className="connection-list">
       <GarminLink returnNotice={garminNotice} />
     </div>
+    <fieldset className="map-preferences">
+      <legend>Map preferences</legend>
+      <label><input type="checkbox" checked={sidewalksOnly} onChange={(event) => onSidewalksOnlyChange(event.target.checked)} />
+        Show only roads with mapped sidewalks
+      </label>
+    </fieldset>
     <div className="settings-links">
       <a href="/privacy"><strong>Privacy policy</strong><span>See how your location and activity data is handled</span></a>
       <a href="mailto:privacy@noroadleft.com"><strong>Contact us about your data</strong><span>Email privacy@noroadleft.com</span></a>
@@ -220,6 +229,8 @@ export function Application({
   sessionNotice,
   areas,
   map,
+  sidewalksOnly,
+  onSidewalksOnlyChange,
 }: {
   destination: Destination;
   onNavigate: (next: Destination) => void;
@@ -229,12 +240,13 @@ export function Application({
   sessionNotice: string;
   areas: Neighborhood[];
   map: ReactNode;
-}) {
+} & SidewalkPreference) {
   let workspace: ReactNode = map;
   if (destination === "activities") workspace = <ActivitiesWorkspace />;
   if (destination === "progress") workspace = <ProgressWorkspace areas={areas} />;
   if (destination === "plan") workspace = <PlanWorkspace />;
-  if (destination === "settings") workspace = <SettingsWorkspace garminNotice={garminNotice} onDeleteAccount={onDeleteAccount} />;
+  if (destination === "settings") workspace = <SettingsWorkspace garminNotice={garminNotice} onDeleteAccount={onDeleteAccount}
+    sidewalksOnly={sidewalksOnly} onSidewalksOnlyChange={onSidewalksOnlyChange} />;
   return <div className={`application-shell${destination === "map" ? " application-map" : ""}`}>
     <AppNavigation active={destination} onNavigate={onNavigate} />
     <div className="application-main">

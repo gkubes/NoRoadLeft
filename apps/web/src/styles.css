@@ -223,3 +223,7 @@ progress::-moz-progress-bar { background: #d5f0a3; }
 
 .activity-pagination { padding: 0 1.35rem; }
 .activity-pagination:not(:empty) { padding-block: 1rem; }
+
+.map-preferences { margin: 0 0 1rem; padding: .55rem 1rem; border: 1px solid var(--app-line); border-radius: .25rem; background: #fff; }
+.map-preferences legend { padding: 0 .35rem; font-weight: 700; }
+.map-preferences label { display: flex; align-items: center; gap: .65rem; min-height: 2.75rem; cursor: pointer; }

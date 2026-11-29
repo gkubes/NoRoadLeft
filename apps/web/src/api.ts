@@ -8,7 +8,7 @@ export type Neighborhood = Feature<MultiPolygon, {
 }> & { id: string };
 
 export type RoadStatus = "completed" | "partial" | "unvisited";
-export type Road = Feature<LineString, { name: string; status: RoadStatus }>;
+export type Road = Feature<LineString, { name: string; status: RoadStatus; hasSidewalk: boolean }>;
 
 type Neighborhoods = FeatureCollection<Neighborhood["geometry"], Neighborhood["properties"]> & {
   features: Neighborhood[];

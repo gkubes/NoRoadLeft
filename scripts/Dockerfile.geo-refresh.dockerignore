@@ -1,0 +1,4 @@
+**
+!scripts/build_seattle_dataset.py
+!scripts/refresh_geo_areas.py
+!apps/api/cmd/server/assets/seattle.json.gz

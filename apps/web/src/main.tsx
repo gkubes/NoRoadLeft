@@ -12,13 +12,17 @@ import "./styles.css";
 
 type Session = { cityId: string; areas: Neighborhood[] };
 
+const sidewalkPreference = "noroadleft.sidewalks-only";
+
 const miles = (meters: number) => (meters / 1609.344).toFixed(1);
 
 function WalkMap({
   session,
   onAreasChange,
+  sidewalksOnly,
 }: {
   session: Session;
+  sidewalksOnly: boolean;
   onAreasChange: (areas: Neighborhood[]) => void;
 }) {
   const { areas } = session;
@@ -140,7 +144,7 @@ function WalkMap({
     : "Tap a percentage to explore";
 
   return <section className="map-panel" aria-label="Seattle street map">
-    <StreetMap areas={areas} view={view} homeId={homeId} grouped={showGroups} location={location}
+    <StreetMap areas={areas} view={view} homeId={homeId} grouped={showGroups} sidewalksOnly={sidewalksOnly} location={location}
       onSelect={selectArea} onExploreRegion={exploreRegion} onGrouped={setGrouped} onStatus={setRoadNotice} />
     <div className="live-map-top">
       <MapHeader title={title} subtitle={subtitle} expanded={browsing} onToggle={toggleNeighborhoods} />
@@ -201,6 +205,9 @@ try {
 function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [checkingSession, setCheckingSession] = useState(() => window.location.pathname === "/");
+  const [sidewalksOnly, setSidewalksOnly] = useState(() => {
+    try { return localStorage.getItem(sidewalkPreference) === "true"; } catch { return false; }
+  });
   const [destination, setDestination] = useState<Destination>("map");
   const [notice, setNotice] = useState(garminResult);
   const [sessionNotice, setSessionNotice] = useState("");
@@ -293,7 +300,12 @@ function App() {
     garminNotice={garminNotice}
     sessionNotice={sessionNotice}
     areas={session.areas}
-    map={<WalkMap key="connected" session={session} onAreasChange={updateAreas} />}
+    sidewalksOnly={sidewalksOnly}
+    onSidewalksOnlyChange={(enabled) => {
+      setSidewalksOnly(enabled);
+      try { localStorage.setItem(sidewalkPreference, String(enabled)); } catch { /* Storage is optional. */ }
+    }}
+    map={<WalkMap key="connected" session={session} onAreasChange={updateAreas} sidewalksOnly={sidewalksOnly} />}
   />;
 }
 
