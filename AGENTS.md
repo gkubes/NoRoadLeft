@@ -16,6 +16,31 @@ From `apps/api`, run `EXPLORATION_FILE=exploration.json go run ./cmd/server`. Bu
 
 After changing a Huma operation, regenerate the OpenAPI document with the command in the README. Before committing, run the configured checks and `git status --short`.
 
+### Test local UI changes with Telepresence
+
+Before committing UI changes, run `npm run build` and `npm test` from `apps/web`, then use Telepresence to test the local frontend against the deployed API. Confirm the Kubernetes context with `kubectl config current-context` and use an isolated development deployment. A frontend replacement redirects all traffic to that workload, including any Gateway or Cloudflare tunnel pointed at it.
+
+In one terminal, start Vite from `apps/web`. Set `GOOGLE_OAUTH_CLIENT_ID` to the development OAuth client ID if testing sign-in, and use an authorized browser origin.
+
+```sh
+npm ci
+API_ORIGIN=http://noroadleft-noroadleft.noroadleft.svc.cluster.local:8080 npm run dev -- --host 127.0.0.1 --port 15174
+```
+
+If the development Gateway hostname is not localhost, set `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS` to that exact hostname before starting Vite. For a development Gateway reached at `noroadleft.com`, run `export __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=noroadleft.com` in the Vite terminal.
+
+In a second terminal, connect to the development Traffic Manager and replace the frontend container. These workload and namespace names are for the repository's dev release.
+
+```sh
+telepresence connect --namespace noroadleft --manager-namespace ambassador
+telepresence replace noroadleft-frontend --container web --port 15174:http --mount=false
+telepresence list --replacements
+```
+
+Open the development Gateway URL configured for the deployment. Verify that it serves the local frontend, check that API requests still reach the deployed backend, and exercise the changed UI at a phone-sized viewport. For example, the Vite module at `/src/Application.tsx` distinguishes the local dev server from the deployed frontend image. When finished, run `telepresence detach noroadleft-frontend`, verify that the Gateway serves the deployed frontend again, and run `telepresence quit` if you started the session for this check.
+
+If the privileged Telepresence daemon cannot start, use `kubectl -n noroadleft port-forward svc/noroadleft-noroadleft 18080:8080` and point Vite at `API_ORIGIN=http://127.0.0.1:18080`. Open `http://localhost:15174` for that local check and record that the Gateway replacement could not be verified.
+
 ## Coding Style & Naming Conventions
 
 Use the chosen language's standard formatter and linter; commit their configuration with the first source files. Prefer descriptive domain names such as `StreetSegment`, `WalkTrack`, and `ExplorationProgress`. Follow ecosystem conventions for filename and identifier casing. Keep GPS, map-matching, storage, and UI concerns separated.
