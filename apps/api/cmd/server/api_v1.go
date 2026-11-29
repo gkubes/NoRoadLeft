@@ -163,6 +163,8 @@ func limitUpload(api huma.API) func(huma.Context, func(huma.Context)) {
 		case slot <- struct{}{}:
 			defer func() { <-slot }()
 		default:
+			ctx.SetHeader("Retry-After", "1")
+			ctx.SetHeader("Cache-Control", "no-store")
 			huma.WriteErr(api, ctx, http.StatusTooManyRequests, "Another GPX upload is in progress. Try again shortly.")
 			return
 		}
@@ -196,9 +198,12 @@ func notFoundID(id, want string) error {
 func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 	api.OpenAPI().Components.SecuritySchemes = map[string]*huma.SecurityScheme{"bearerAuth": {Type: "http", Scheme: "bearer", Description: "Google OpenID Connect ID token."},
 		"browserSession": {Type: "apiKey", In: "cookie", Name: browserSessionCookie, Description: "Server-issued HTTPS session. Cookie-authenticated writes require X-NoRoadLeft-Request: browser."}}
+	limits := &userRateLimits{buckets: make(map[userID]userRequestBucket)}
+	limitUser := limits.middleware(api)
+	api.OpenAPI().OnAddOperation = append(api.OpenAPI().OnAddOperation, documentRateLimit)
 	secure := func(op huma.Operation) huma.Operation {
 		op.Security = []map[string][]string{{"bearerAuth": {}}, {"browserSession": {}}}
-		op.Errors = append(op.Errors, http.StatusUnauthorized)
+		op.Errors = append(op.Errors, http.StatusUnauthorized, http.StatusTooManyRequests)
 		if op.Method != http.MethodGet && op.Method != http.MethodHead {
 			op.Parameters = append(op.Parameters, &huma.Param{
 				Name: browserRequestHeader, In: "header", Description: "Required when authenticating with a browser session cookie.",
@@ -208,7 +213,7 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 		if strings.Contains(op.Path, "{") {
 			op.Errors = append(op.Errors, http.StatusNotFound)
 		}
-		op.Middlewares = huma.Middlewares{requireAuthentication(api, verify, store)}
+		op.Middlewares = huma.Middlewares{requireAuthentication(api, verify, store), limitUser}
 		if op.OperationID != "delete-account" {
 			op.Errors = append(op.Errors, http.StatusForbidden, http.StatusServiceUnavailable)
 			op.Middlewares = append(op.Middlewares, func(ctx huma.Context, next func(huma.Context)) {
@@ -225,7 +230,7 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 		}
 		return op
 	}
-	registerBrowserSession(api, store, verify)
+	registerBrowserSession(api, store, verify, limitUser)
 	registerGarmin(api, store, secure)
 	registerGarminActivityFiles(api, store)
 	registerActivityHistory(api, store, secure)
@@ -333,7 +338,7 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 		}
 		return &roadsResponse{Status: http.StatusOK, ETag: etag, CacheControl: "private, no-cache", Body: body}, nil
 	})
-	huma.Register(api, secure(huma.Operation{OperationID: "create-activity-import", Method: http.MethodPost, Path: "/api/v1/activity-imports", Summary: "Upload a GPX activity", Tags: []string{"activity-imports"}, DefaultStatus: http.StatusAccepted, Errors: []int{http.StatusRequestEntityTooLarge, http.StatusTooManyRequests, http.StatusInternalServerError}, Description: "Upload one GPX track file up to 25 MiB and 250,000 points. The file must have a track segment with at least two distinct WGS84 points. When present, times must be RFC 3339 and in recording order."}), func(ctx context.Context, in *importInput) (*importResponse, error) {
+	huma.Register(api, secure(huma.Operation{OperationID: "create-activity-import", Method: http.MethodPost, Path: "/api/v1/activity-imports", Summary: "Upload a GPX activity", Tags: []string{"activity-imports"}, DefaultStatus: http.StatusAccepted, Errors: []int{http.StatusRequestEntityTooLarge, http.StatusInternalServerError}, Description: "Upload one GPX track file up to 25 MiB and 250,000 points. The file must have a track segment with at least two distinct WGS84 points. When present, times must be RFC 3339 and in recording order."}), func(ctx context.Context, in *importInput) (*importResponse, error) {
 		state, err := store.forRequest(ctx)
 		if err != nil {
 			return nil, err

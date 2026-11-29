@@ -11,6 +11,7 @@ require (
 	github.com/lib/pq v1.10.9
 	github.com/muktihari/fit v0.28.7
 	github.com/prometheus/client_golang v1.23.2
+	golang.org/x/time v0.15.0
 )
 
 require (
@@ -23,6 +24,5 @@ require (
 	go.yaml.in/yaml/v2 v2.4.3 // indirect
 	golang.org/x/oauth2 v0.34.0 // indirect
 	golang.org/x/sys v0.41.0 // indirect
-	golang.org/x/time v0.15.0 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 )
