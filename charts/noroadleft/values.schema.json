@@ -130,32 +130,8 @@
     "geoRefresh": {
       "type": "object",
       "properties": {
-        "areas": {
-          "description": "Area sources and the GeoJSON properties used for boundary IDs and names.",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "boundaryIdProperty": {
-                "type": "string"
-              },
-              "boundaryNameProperty": {
-                "type": "string"
-              },
-              "boundaryURL": {
-                "type": "string"
-              },
-              "roadURL": {
-                "type": "string"
-              },
-              "slug": {
-                "type": "string"
-              }
-            }
-          }
-        },
         "enabled": {
-          "description": "Run the weekly geographic dataset refresh CronJob.",
+          "description": "Run scheduled and on-change geographic dataset refresh jobs.",
           "type": "boolean"
         },
         "existingClaim": {

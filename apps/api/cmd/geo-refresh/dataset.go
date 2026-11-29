@@ -89,8 +89,8 @@ func readBoundaries(data []byte, area areaConfig) ([]boundary, error) {
 		if !ok || multi.IsEmpty() {
 			return nil, fmt.Errorf("boundary %q must be a nonempty Polygon or MultiPolygon", name)
 		}
-		id := stableID(area.Slug, "cra", sourceID)
-		if area.Slug == "seattle" && name == "Capitol Hill" {
+		id := stableID(area.datasetSlug(), "cra", sourceID)
+		if area.datasetSlug() == "seattle" && name == "Capitol Hill" {
 			id = "018f72ee-4d7a-7000-8000-000000000053"
 		}
 		var polygons [][][]coordinate

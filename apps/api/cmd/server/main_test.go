@@ -181,13 +181,13 @@ func TestOpenAPIV1Contract(t *testing.T) {
 
 func testServer(t *testing.T) http.Handler {
 	t.Helper()
-	state := newExplorationState(testUser, nil)
+	state := newExplorationState(testUser, nil, bundledCities)
 	return newServer(testUserExploration(state), verifyTestBearer)
 }
 
 func testUserExploration(state *apiState) *userExploration {
 	state.Owner = testUser
-	return &userExploration{states: map[userID]*apiState{testUser: state}}
+	return &userExploration{cities: state.cities, states: map[userID]*apiState{testUser: state}}
 }
 
 var testUser = identityUser("test-issuer", "test-user")

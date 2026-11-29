@@ -77,7 +77,7 @@ cd apps/api
 go run ./cmd/server
 ```
 
-The service binds to `127.0.0.1:8080` by default and uses a bundled Seattle road and boundary snapshot. The API saves completed activity imports and street coverage per account in PostgreSQL.
+The service binds to `127.0.0.1:8080` by default and loads the bundled city catalog and its road and boundary snapshots. The API saves completed activity imports and street coverage per account in PostgreSQL.
 
 The server requires PostgreSQL and `GOOGLE_OAUTH_CLIENT_ID`. Set it to the OAuth web client ID used by the sign-in client. Send the Google OpenID Connect ID token as `Authorization: Bearer <id_token>` over HTTPS. The API verifies the token and identifies the account by its verified issuer and subject. Each enrolled Google account has its own exploration data.
 
@@ -183,7 +183,7 @@ The limiter runs in memory in each API process. The deployment runs one API repl
 - `apps/web/`: React and TypeScript frontend, Leaflet dependency (BSD-2-Clause), and Nginx container.
 - `charts/`: Kubernetes Helm charts.
 - `openapi/`: generated public API contract.
-- `apps/api/cmd/geo-refresh/`: build geographic snapshots and check for updates through the [weekly Helm CronJob](apps/api/cmd/server/assets/README.md#weekly-refresh).
+- `apps/api/cmd/geo-refresh/`: build geographic snapshots and check for updates through the [scheduled and on-change Helm jobs](apps/api/cmd/server/assets/README.md#scheduled-and-on-change-refresh).
 
 The chart README is generated from `charts/noroadleft/values.yaml` with [helm-docs](https://github.com/norwoodj/helm-docs); its JSON Schema is generated with the [helm-values-schema-json](https://github.com/losisin/helm-values-schema-json) plugin from the same file. Install the repository hook once with `git config core.hooksPath .githooks`; it blocks commits with stale chart metadata. With both tools installed locally, regenerate both files with:
 

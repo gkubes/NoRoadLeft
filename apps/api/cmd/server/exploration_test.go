@@ -98,7 +98,7 @@ func TestRoadsPaginateFilterAndValidateCache(t *testing.T) {
 
 func TestWalkUpdatesLengthWeightedProgressAndSurvivesRestart(t *testing.T) {
 	storage := newTestExplorationStorage()
-	state := newExplorationState(testUser, storage)
+	state := newExplorationState(testUser, storage, bundledCities)
 	server := newServer(testUserExploration(state), verifyTestBearer)
 	view := func(server http.Handler) neighborhoodProperties {
 		response := v1Request(t, server, http.MethodGet, capitolHillPath, nil, "")
@@ -198,13 +198,13 @@ func TestMatcherRejectsAmbiguousParallelStreets(t *testing.T) {
 			bounds: bounds{west, y, east, y}}
 	}
 	upper, lower := makeRoad("upper", 47.6001), makeRoad("lower", 47.5999)
-	geo := geography{grid: map[gridCell][]*street{}}
+	geo := geography{grid: map[gridCell][]*street{}, longitudeScale: 75000}
 	geo.index(upper)
 	geo.index(lower)
-	if road, _ := geo.matchPair(position{-122.3298, 47.6}, position{-122.3293, 47.6}); road != nil {
+	if road, _, _ := geo.matchPair(position{-122.3298, 47.6}, position{-122.3293, 47.6}); road != nil {
 		t.Fatalf("credited ambiguous samples to %s", road.ID)
 	}
-	if road, _ := geo.matchPair(position{-122.3298, 47.6001}, position{-122.3293, 47.6001}); road != upper {
+	if road, _, _ := geo.matchPair(position{-122.3298, 47.6001}, position{-122.3293, 47.6001}); road != upper {
 		t.Fatal("failed to match clear travel along the upper street")
 	}
 }

@@ -18,22 +18,22 @@ type interval struct{ Start, End float64 }
 type gridCell [2]int
 
 const (
-	gridSize    = 80.0
-	matchRadius = 18.0
+	gridSize        = 80.0
+	matchRadius     = 18.0
+	metersPerDegree = 111200.0
 )
 
-func meters(p position) position {
-	// Local equirectangular plane around Seattle. Only used for candidate scoring.
-	return position{(p[0] + 122.33) * 75000, (p[1] - 47.60) * 111200}
+// Use the same local metric plane for a city's grid and candidate scoring.
+func (data *geography) meters(p position) position {
+	return position{(p[0] - data.projectionOrigin[0]) * data.longitudeScale, (p[1] - data.projectionOrigin[1]) * metersPerDegree}
 }
 
 func cell(p position) gridCell {
-	p = meters(p)
 	return gridCell{int(math.Floor(p[0] / gridSize)), int(math.Floor(p[1] / gridSize))}
 }
 
-func (data geography) index(road *street) {
-	first, last := cell(position{road.bounds[0], road.bounds[1]}), cell(position{road.bounds[2], road.bounds[3]})
+func (data *geography) index(road *street) {
+	first, last := cell(data.meters(position{road.bounds[0], road.bounds[1]})), cell(data.meters(position{road.bounds[2], road.bounds[3]}))
 	for x := first[0]; x <= last[0]; x++ {
 		for y := first[1]; y <= last[1]; y++ {
 			key := gridCell{x, y}
@@ -166,11 +166,11 @@ func project(p, a, b position, length float64) (float64, float64) {
 
 type projection struct{ along, away float64 }
 
-func (road *street) projectPair(a, b position) (projection, projection) {
+func (data *geography) projectPair(road *street, a, b position) (projection, projection) {
 	left, right := projection{0, math.Inf(1)}, projection{0, math.Inf(1)}
 	along := 0.0
 	for index := 1; index < len(road.Coordinates); index++ {
-		start, end := meters(road.Coordinates[index-1]), meters(road.Coordinates[index])
+		start, end := data.meters(road.Coordinates[index-1]), data.meters(road.Coordinates[index])
 		length := distance(start, end)
 		if length == 0 {
 			continue
@@ -192,13 +192,13 @@ func (road *street) projectPair(a, b position) (projection, projection) {
 	return left, right
 }
 
-func (data geography) matchPair(start, end position) (*street, interval) {
-	a, b := meters(start), meters(end)
+func (data *geography) matchPair(start, end position) (*street, interval, float64) {
+	a, b := data.meters(start), data.meters(end)
 	step := distance(a, b)
 	if step < 3 || step > 75 {
-		return nil, interval{}
+		return nil, interval{}, math.Inf(1)
 	}
-	center := cell(start)
+	center := cell(a)
 	seen := make(map[*street]bool)
 	var best *street
 	var coverage interval
@@ -210,7 +210,7 @@ func (data geography) matchPair(start, end position) (*street, interval) {
 					continue
 				}
 				seen[road] = true
-				left, right := road.projectPair(a, b)
+				left, right := data.projectPair(road, a, b)
 				span := math.Abs(left.along - right.along)
 				if left.away > matchRadius || right.away > matchRadius || span < .65*step || span > 1.35*step {
 					continue
@@ -226,18 +226,33 @@ func (data geography) matchPair(start, end position) (*street, interval) {
 		}
 	}
 	if runnerUp-bestScore < 5 {
-		return nil, interval{}
+		return nil, interval{}, math.Inf(1)
 	}
-	return best, coverage
+	return best, coverage, bestScore
 }
 
-func (data geography) match(track [][]position) map[string][]interval {
+func (catalog *cityCatalog) match(track [][]position) map[string][]interval {
 	matched := map[string][]interval{}
 	for _, segment := range track {
 		for index := 1; index < len(segment); index++ {
-			road, coverage := data.matchPair(segment[index-1], segment[index])
-			if road != nil {
-				matched[road.ID] = append(matched[road.ID], coverage)
+			start, end := segment[index-1], segment[index]
+			var best *street
+			var coverage interval
+			bestScore := math.Inf(1)
+			for _, city := range catalog.cities {
+				// A viable match must start within the scoring radius of a road.
+				longitudeMargin := matchRadius / city.longitudeScale
+				latitudeMargin := matchRadius / metersPerDegree
+				if start[0] < city.roadBounds[0]-longitudeMargin || start[0] > city.roadBounds[2]+longitudeMargin ||
+					start[1] < city.roadBounds[1]-latitudeMargin || start[1] > city.roadBounds[3]+latitudeMargin {
+					continue
+				}
+				if road, span, score := city.matchPair(start, end); score < bestScore {
+					best, coverage, bestScore = road, span, score
+				}
+			}
+			if best != nil {
+				matched[best.ID] = append(matched[best.ID], coverage)
 			}
 		}
 	}

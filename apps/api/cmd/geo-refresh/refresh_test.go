@@ -27,7 +27,7 @@ func TestRefreshPublishesAtomically(t *testing.T) {
 	}`))
 	writeTestFile(t, roads, testPBF(t))
 	areas := []areaConfig{
-		{Slug: "test-city", BoundaryURL: "file://" + boundaries, RoadURL: "file://" + roads,
+		{Slug: "test-city-display", Snapshot: "test-city.json.gz", BoundaryURL: "file://" + boundaries, RoadURL: "file://" + roads,
 			BoundaryIDProperty: "id", BoundaryNameProperty: "name"},
 	}
 	configuration, err := json.Marshal(areas)
@@ -56,8 +56,15 @@ func TestRefreshPublishesAtomically(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := refreshAreas(config, output, baselines); err != nil {
-		t.Fatal(err)
+	// The scheduled and on-change jobs can target the same snapshot at once.
+	results := make(chan error, 2)
+	for range 2 {
+		go func() { results <- refreshAreas(config, output, baselines) }()
+	}
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
 	}
 	unchanged, err := os.Stat(candidate)
 	if err != nil || !os.SameFile(before, unchanged) {

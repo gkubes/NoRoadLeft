@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - charts/noroadleft/**
+      - apps/api/cmd/server/assets/cities.json
       - .github/workflows/helm-publish.yml
   workflow_dispatch:
 
@@ -31,6 +32,7 @@ jobs:
           helm dependency build charts/noroadleft --skip-refresh
           helm lint charts/noroadleft \
             --set-string image.tag=0.1.0 \
+            --set-string web.image.tag=0.1.0 \
             --set-string database.existingSecret=lint-database
           helm package charts/noroadleft --destination "$RUNNER_TEMP/helm-packages"
 

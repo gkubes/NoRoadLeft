@@ -1,0 +1,15 @@
+[
+  {
+    "id": "018f72ee-4d7a-7000-8000-000000000001",
+    "slug": "seattle-wa",
+    "name": "Seattle",
+    "region": "WA",
+    "countryCode": "US",
+    "boundarySource": "seattle_cra",
+    "snapshot": "seattle.json.gz",
+    "boundaryURL": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Community_Reporting_Areas_ACS5Y10/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=geojson",
+    "roadURL": "https://download.bbbike.org/osm/bbbike/Seattle/Seattle.osm.pbf",
+    "boundaryIdProperty": "CRA_NO",
+    "boundaryNameProperty": "GEN_ALIAS"
+  }
+]
