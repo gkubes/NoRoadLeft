@@ -6,6 +6,7 @@ import { Application, type Destination } from "./Application";
 import { neighborhoodAt, StreetMap, type MapView } from "./StreetMap";
 import { formatPercent, LocationTargetButton, MapHeader } from "./LiveViewControls";
 import { HowItWorksPage, LandingPage, PrivacyPage } from "./PublicPages";
+import { SessionLoadingScreen } from "./SessionLoadingScreen";
 import { takeGarminResult } from "./GarminLink";
 import "./styles.css";
 
@@ -199,6 +200,7 @@ try {
 
 function App() {
   const [session, setSession] = useState<Session | null>(null);
+  const [checkingSession, setCheckingSession] = useState(() => window.location.pathname === "/");
   const [destination, setDestination] = useState<Destination>("map");
   const [notice, setNotice] = useState(garminResult);
   const [sessionNotice, setSessionNotice] = useState("");
@@ -213,11 +215,12 @@ function App() {
 
   useEffect(() => () => pending.current?.abort(), []);
 
-  const loadSession = useCallback(async (token?: string) => {
+  const loadSession = useCallback(async (token?: string, initialCheck = false) => {
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
     const { signal } = controller;
+    const startedAt = performance.now();
     if (token) setNotice("Connecting…");
     try {
       if (token) await createBrowserSession(token, signal);
@@ -232,12 +235,20 @@ function App() {
       if (!signal.aborted && (token || !(error instanceof SessionRequiredError))) {
         setNotice([garminResult, errorMessage(error)].filter(Boolean).join(" "));
       }
+    } finally {
+      if (initialCheck && !signal.aborted) {
+        const remaining = Math.max(0, 700 - (performance.now() - startedAt));
+        await new Promise<void>((resolve) => window.setTimeout(resolve, remaining));
+        if (!signal.aborted) setCheckingSession(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (window.location.pathname === "/") void loadSession();
+    if (window.location.pathname === "/") void loadSession(undefined, true);
   }, [loadSession]);
+
+  if (checkingSession) return <SessionLoadingScreen />;
 
   if (!session) {
     const path = window.location.pathname.replace(/\/$/, "") || "/";

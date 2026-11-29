@@ -135,6 +135,58 @@ progress::-moz-progress-bar { background: #d5f0a3; }
 }
 @media (prefers-reduced-motion: reduce) { .street-field svg, .animated-route, .route-node { animation: none; } }
 
+/* Session check */
+.session-loading-screen {
+  width: 100%; min-height: 100dvh; position: relative; isolation: isolate; overflow: hidden;
+  display: grid; grid-template-columns: 1fr; place-items: center; color: #fff; background: #10261c;
+}
+.session-loading-streets, .session-loading-glow, .session-loading-route { position: absolute; pointer-events: none; }
+.session-loading-streets { inset: 0; z-index: -2; opacity: .8; }
+.session-loading-streets i { position: absolute; display: block; border-radius: 999px; background: #ffffff0b; }
+.session-loading-streets i:nth-child(1) { width: 120%; height: 2px; left: -10%; top: 19%; rotate: 5deg; }
+.session-loading-streets i:nth-child(2) { width: 116%; height: 2px; left: -8%; top: 31%; rotate: -4deg; }
+.session-loading-streets i:nth-child(3) { width: 120%; height: 2px; left: -10%; top: 46%; rotate: 3deg; }
+.session-loading-streets i:nth-child(4) { width: 116%; height: 2px; left: -8%; top: 62%; rotate: -6deg; }
+.session-loading-streets i:nth-child(5) { width: 2px; height: 110%; left: 18%; top: -5%; }
+.session-loading-streets i:nth-child(6) { width: 2px; height: 110%; left: 46%; top: -5%; }
+.session-loading-streets i:nth-child(7) { width: 2px; height: 110%; left: 77%; top: -5%; }
+.session-loading-glow {
+  z-index: -1; width: min(72vw, 28rem); aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle, #d7f27a1f 0%, #d7f27a00 68%);
+}
+.session-loading-route { width: min(69vw, 18rem); height: min(57vh, 25rem); overflow: visible; }
+.session-loading-track, .session-loading-route-draw { fill: none; stroke-linecap: round; }
+.session-loading-track { stroke: #ffffff24; stroke-width: 6; }
+.session-loading-route-draw {
+  stroke: #d7f27a; stroke-width: 7; stroke-dasharray: 1; stroke-dashoffset: 1;
+  filter: drop-shadow(0 0 8px #d7f27a70); animation: session-route-draw .7s ease-out forwards;
+}
+.session-loading-dot-halo { fill: #d7f27a29; }
+.session-loading-dot-core { fill: #d7f27a; stroke: #10261c; stroke-width: 3; }
+.session-loading-brand {
+  width: min(62vw, 15rem); min-height: 8.25rem; z-index: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: .75rem; border: 1px solid #ffffff14;
+  border-radius: 1.75rem; background: #10261ceb; box-shadow: 0 .75rem 2rem #00000052;
+}
+.session-loading-mark { width: 3.25rem; height: 3.25rem; rotate: 4deg; }
+.session-loading-mark img { display: block; width: 100%; height: 100%; }
+.session-loading-brand strong { font-size: 1.25rem; font-weight: 850; letter-spacing: .1125rem; }
+.session-loading-status {
+  position: absolute; left: 50%; bottom: 15.5%; translate: -50% 0; display: flex; flex-direction: column;
+  align-items: center; gap: .65rem; color: #ffffffd9; font-size: .875rem; font-weight: 650; white-space: nowrap;
+}
+.session-loading-dots { height: .5rem; display: flex; align-items: center; gap: .45rem; }
+.session-loading-dots i { width: .375rem; height: .375rem; border-radius: 50%; background: #ffffff52; animation: session-dot-pulse 1.05s ease-in-out infinite; }
+.session-loading-dots i:nth-child(2) { width: .5rem; height: .5rem; background: #d7f27a; animation-delay: .15s; }
+.session-loading-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes session-route-draw { to { stroke-dashoffset: 0; } }
+@keyframes session-dot-pulse { 0%, 100% { opacity: .38; transform: scale(.78); } 50% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .session-loading-route-draw { stroke-dashoffset: 0; animation: none; }
+  .session-loading-route-dot { display: none; }
+  .session-loading-dots i { animation: none; }
+}
+
 /* Signed-in application */
 .application-shell { min-height: 100dvh; display: grid; grid-template-columns: 13.125rem minmax(0, 1fr); color: #17251d; background: #e8eef0; --app-ink: #17251d; --app-forest: #214d38; --app-lichen: #b9e36b; --app-orange: #e56f35; --app-line: #c8d2ce; --app-panel: #f7f9f8; }
 .app-navigation { min-height: 100dvh; padding: 1.35rem 1rem; color: #fff; background: var(--app-ink); position: sticky; top: 0; align-self: start; }

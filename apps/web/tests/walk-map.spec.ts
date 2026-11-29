@@ -20,6 +20,21 @@ const secondNeighborhood = {
   properties: { ...neighborhood.properties, name: "Central Area", completionPercent: 19 },
 };
 
+test("shows the branded route animation while checking the browser session", async ({ page }) => {
+  await page.route("**/api/v1/cities", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await route.fulfill({ status: 401 });
+  });
+
+  await page.goto("/");
+  const loading = page.getByRole("main", { name: "No Road Left is checking your session" });
+  await expect(loading).toBeVisible();
+  await expect(loading.getByRole("status")).toHaveText(/Checking your session/);
+  await expect(loading.locator(".session-loading-route-draw")).toBeVisible();
+  await expect(loading).toBeHidden();
+  await expect(page.getByRole("heading", { name: /Walk every street/i })).toBeVisible();
+});
+
 test("sign in, locate, import a walk, refresh progress, and sign out", async ({ page, context }) => {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 47.62, longitude: -122.32 });
