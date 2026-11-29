@@ -171,6 +171,12 @@ Chart changes pushed to `main` publish to GHCR from the **Publish Helm chart** w
 helm pull oci://ghcr.io/gkubes/charts/noroadleft --version 0.1.0
 ```
 
+## API rate limits
+
+Authenticated API requests share a per-account allowance across bearer tokens and browser sessions. Each account can burst up to 60 requests and replenishes its allowance at 5 requests per second (300 per minute). When the allowance runs out, the API returns HTTP 429 with `Retry-After: 1`.
+
+The limiter runs in memory in each API process. The deployment runs one API replica. Adding replicas gives each replica its own allowance. The Garmin webhook, Garmin OAuth callback, and browser sign-out use separate credentials or session flows and are outside this allowance.
+
 ## Repository layout
 
 - `apps/api/`: Go API service and its Docker build context.

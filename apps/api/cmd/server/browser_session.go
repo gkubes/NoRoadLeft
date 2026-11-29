@@ -97,13 +97,13 @@ type endBrowserSessionInput struct {
 	BrowserRequest string `header:"X-NoRoadLeft-Request" required:"true" enum:"browser" doc:"Required same-origin browser write header"`
 }
 
-func registerBrowserSession(api huma.API, store *userExploration, verify bearerVerifier) {
+func registerBrowserSession(api huma.API, store *userExploration, verify bearerVerifier, limitUser func(huma.Context, func(huma.Context))) {
 	huma.Register(api, huma.Operation{
 		OperationID: "create-browser-session", Method: http.MethodPost, Path: browserSessionPath,
 		Summary: "Exchange a Google ID token for a browser session", Tags: []string{"account"},
 		Security:      []map[string][]string{{"bearerAuth": {}}},
 		DefaultStatus: http.StatusNoContent,
-		Errors:        []int{401, 403, 503}, Middlewares: huma.Middlewares{requireBearer(api, verify)},
+		Errors:        []int{401, 403, 429, 503}, Middlewares: huma.Middlewares{requireBearer(api, verify), limitUser},
 	}, func(ctx context.Context, _ *struct{}) (*browserSessionResponse, error) {
 		if store.sessions == nil {
 			return nil, huma.Error503ServiceUnavailable("Browser sessions are unavailable")
