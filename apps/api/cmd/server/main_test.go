@@ -79,8 +79,18 @@ func TestV1ReadEndpointsAndValidation(t *testing.T) {
 
 func uploadGPX(t *testing.T, server http.Handler, track string) *httptest.ResponseRecorder {
 	t.Helper()
+	return uploadGPXWithPrivacy(t, server, track, "")
+}
+
+func uploadGPXWithPrivacy(t *testing.T, server http.Handler, track, privacy string) *httptest.ResponseRecorder {
+	t.Helper()
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
+	if privacy != "" {
+		if err := writer.WriteField("keepPrivate", privacy); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if track != "" {
 		header := textproto.MIMEHeader{}
 		header.Set("Content-Disposition", `form-data; name="file"; filename="walk.gpx"`)
@@ -187,7 +197,10 @@ func testServer(t *testing.T) http.Handler {
 
 func testUserExploration(state *apiState) *userExploration {
 	state.Owner = testUser
-	return &userExploration{cities: state.cities, states: map[userID]*apiState{testUser: state}}
+	store := newUserExploration(nil)
+	store.cities = state.cities
+	store.states[testUser] = state
+	return store
 }
 
 var testUser = identityUser("test-issuer", "test-user")

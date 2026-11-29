@@ -69,6 +69,7 @@ type neighborhoodProperties struct {
 	Name           string `json:"name"`
 	BoundarySource string `json:"boundarySource" example:"seattle_cra" doc:"Source identifier for this city’s neighborhood boundaries."`
 	Progress
+	ProgressWithSharedWalks Progress `json:"progressWithSharedWalks"`
 }
 type roadProperties struct {
 	RoadSegmentID   string  `json:"roadSegmentId" format:"uuid"`
@@ -120,7 +121,8 @@ type roadsResponse struct {
 type importInput struct {
 	IdempotencyKey string `header:"Idempotency-Key" minLength:"1" maxLength:"255"`
 	RawBody        huma.MultipartFormFiles[struct {
-		File huma.FormFile `form:"file" contentType:"application/gpx+xml,application/xml,text/xml" required:"true" doc:"GPX activity file"`
+		KeepPrivate bool          `form:"keepPrivate" doc:"Skip automatic and historical sharing for this walk."`
+		File        huma.FormFile `form:"file" contentType:"application/gpx+xml,application/xml,text/xml" required:"true" doc:"GPX activity file"`
 	}]
 }
 type importResponse struct {
@@ -241,6 +243,7 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 	registerGarmin(api, store, secure)
 	registerGarminActivityFiles(api, store)
 	registerActivityHistory(api, store, secure)
+	registerWalkSharing(api, store, secure)
 	huma.Register(api, secure(huma.Operation{
 		OperationID: "delete-account", Method: http.MethodDelete, Path: "/api/v1/account",
 		Summary: "Unenroll and delete the authenticated account", Tags: []string{"account"},
@@ -287,13 +290,18 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 		if err != nil {
 			return nil, err
 		}
+		shared, err := store.sharedCoverage(ctx, sharingUser(ctx))
+		if err != nil {
+			return nil, huma.Error500InternalServerError("Cannot load shared walk coverage")
+		}
 		state.mu.RLock()
 		defer state.mu.RUnlock()
+		combined := combinedCoverage(state.Coverage, shared)
 		features := make([]neighborhoodFeature, 0, len(city.Neighborhoods))
 		for i := range city.Neighborhoods {
 			area := &city.Neighborhoods[i]
 			if box.intersects(area.bounds) {
-				features = append(features, area.feature(state.Coverage))
+				features = append(features, area.featureWithSharing(state.Coverage, combined))
 			}
 		}
 		return &struct {
@@ -320,9 +328,14 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 		if err != nil {
 			return nil, err
 		}
+		shared, err := store.sharedCoverage(ctx, sharingUser(ctx))
+		if err != nil {
+			return nil, huma.Error500InternalServerError("Cannot load shared walk coverage")
+		}
 		state.mu.RLock()
 		defer state.mu.RUnlock()
-		out.Body.Feature = area.feature(state.Coverage)
+		combined := combinedCoverage(state.Coverage, shared)
+		out.Body.Feature = area.featureWithSharing(state.Coverage, combined)
 		out.Body.Revisions = area.city.Revisions
 		return out, nil
 	})
@@ -371,7 +384,7 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 		if err != nil {
 			return nil, huma.Error422UnprocessableEntity(err.Error())
 		}
-		record, duplicate := state.beginImport(hash, track)
+		record, duplicate := state.beginImportWithPrivacy(hash, track, in.RawBody.Data().KeepPrivate)
 		if record.ID == "" {
 			return nil, huma.Error403Forbidden("This account is unenrolled")
 		}

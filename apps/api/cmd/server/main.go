@@ -86,6 +86,13 @@ func main() {
 		os.Exit(1)
 	}
 	store := newUserExploration(storage)
+	startup, cancelStartup = context.WithTimeout(context.Background(), 10*time.Second)
+	err = store.sharing.open(startup, deletions.db)
+	cancelStartup()
+	if err != nil {
+		logger.Error("cannot initialize walk sharing", "error", err)
+		os.Exit(1)
+	}
 	store.deletions = deletions
 	store.sessions = postgresBrowserSessions{db: deletions.db}
 	ctx, cancel := context.WithCancel(context.Background())

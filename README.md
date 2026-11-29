@@ -83,9 +83,9 @@ The server requires PostgreSQL and `GOOGLE_OAUTH_CLIENT_ID`. Set it to the OAuth
 
 The browser exchanges the Google ID token once at `POST /api/v1/session`. The API issues the opaque, host-only `__Host-nrl_session` cookie with `Secure`, `HttpOnly`, and `SameSite=Lax`. Sessions expire after eight hours and are revoked on sign-out. The app uses HTTPS and sends `X-NoRoadLeft-Request: browser` on cookie-authenticated writes. API clients can keep using the Google bearer token directly.
 
-Set `DATABASE_URL` to the PostgreSQL connection URL before starting the API. The API also accepts the Helm chart’s `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER`, and `DATABASE_PASSWORD` settings when `DATABASE_URL` is unset. PostgreSQL must be reachable at startup and the configured role must be able to create the application tables, including `user_exploration`. For a local PostgreSQL instance without TLS, a sample URL is `postgres://localhost/noroadleft?sslmode=disable`.
+Set `DATABASE_URL` to the PostgreSQL connection URL before starting the API. The API also accepts the Helm chart’s `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER`, and `DATABASE_PASSWORD` settings when `DATABASE_URL` is unset. PostgreSQL must be reachable at startup and the configured role must be able to create the application tables, including `user_exploration` and `walk_sharing`. For a local PostgreSQL instance without TLS, a sample URL is `postgres://localhost/noroadleft?sslmode=disable`.
 
-Back up PostgreSQL to retain activity history and progress. Run one API process per database because the API caches exploration state in memory.
+Back up PostgreSQL to retain activity history, progress, and walk sharing settings. Run one API process per database because the API caches exploration state in memory.
 
 To build a standalone API binary:
 

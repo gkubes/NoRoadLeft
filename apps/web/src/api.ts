@@ -5,6 +5,7 @@ export type Neighborhood = Feature<MultiPolygon, {
   completionPercent: number;
   exploredLengthM: number;
   totalEligibleLengthM: number;
+  progressWithSharedWalks?: { completionPercent: number; exploredLengthM: number; totalEligibleLengthM: number };
 }> & { id: string };
 
 export type RoadStatus = "completed" | "partial" | "unvisited";
@@ -77,8 +78,9 @@ export function activityPage(cursor: string | undefined, signal: AbortSignal) {
   return request<{ items: ActivitySummary[]; nextCursor?: string }>(`/activities${query}`, { signal });
 }
 
-export async function importWalk(file: File, signal: AbortSignal) {
+export async function importWalk(file: File, signal: AbortSignal, keepPrivate = false) {
   const body = new FormData();
+  if (keepPrivate) body.append("keepPrivate", "true");
   body.append("file", new Blob([file], { type: "application/gpx+xml" }), file.name);
   const imported = await request<{ id: string; duplicate: boolean }>(
     "/activity-imports", { method: "POST", body, signal },
@@ -115,4 +117,11 @@ export function startGarminLink(signal: AbortSignal) {
 
 export function disconnectGarmin(signal: AbortSignal) {
   return request<{ available: boolean; linked: boolean }>("/garmin", { method: "DELETE", signal });
+}
+
+export function walkSharingRequest<T = void>(path: string, method = "GET", body?: object, signal?: AbortSignal) {
+  return request<T>("/walk-sharing" + path, {
+    method, signal,
+    ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  });
 }

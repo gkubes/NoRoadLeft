@@ -1,3 +1,4 @@
+import { currentWalkInvite } from "./WalkSharing";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createRoot } from "react-dom/client";
 import type { LatLngTuple } from "leaflet";
@@ -45,6 +46,7 @@ function WalkMap({
   const [notice, setNotice] = useState("");
   const [roadNotice, setRoadNotice] = useState("");
   const [importing, setImporting] = useState(false);
+  const [keepPrivate, setKeepPrivate] = useState(false);
   const lifecycle = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const sortedAreas = useMemo(
@@ -119,7 +121,7 @@ function WalkMap({
     setImporting(true);
     setNotice("Importing your walk…");
     try {
-      const result = await importWalk(file, signal);
+      const result = await importWalk(file, signal, keepPrivate);
       if (signal.aborted) return;
       if (!result.completed) {
         setNotice("Matching is still running. Reconnect to refresh progress.");
@@ -128,6 +130,7 @@ function WalkMap({
       const updated = await neighborhoodsIn(session.cityId, signal);
       if (signal.aborted) return;
       onAreasChange(updated);
+      setKeepPrivate(false);
       setNotice(result.duplicate ? "This walk was already imported." : "Walk imported. Progress updated.");
     } catch (error) {
       if (!signal.aborted) setNotice(errorMessage(error));
@@ -159,6 +162,7 @@ function WalkMap({
         <button className="button primary" disabled={importing} onClick={() => fileInput.current?.click()}>
           Import a GPX walk
         </button>
+        <label className="walk-import-privacy"><input type="checkbox" checked={keepPrivate} disabled={importing} onChange={(event) => setKeepPrivate(event.target.checked)} /> Keep this import private</label>
         <ul className="map-legend" aria-label="Street status">
           <li>Completed</li><li>Partial</li><li>Unvisited</li>
         </ul>
@@ -235,7 +239,7 @@ function App() {
       const areas = await neighborhoodsIn(cityId, signal);
       if (!signal.aborted) {
         setSession({ cityId, areas });
-        setDestination(garminResult ? "settings" : "map");
+        setDestination(garminResult || currentWalkInvite() ? "settings" : "map");
         setNotice("");
       }
     } catch (error) {
@@ -255,13 +259,26 @@ function App() {
     if (window.location.pathname === "/") void loadSession(undefined, true);
   }, [loadSession]);
 
+  const cityId = session?.cityId;
+  useEffect(() => {
+    if (destination !== "progress" || !cityId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void neighborhoodsIn(cityId, signal).then((areas) => {
+      if (!signal.aborted) setSession((current) => current ? { ...current, areas } : current);
+    }).catch((error) => {
+      if (!signal.aborted) setSessionNotice(errorMessage(error));
+    });
+    return () => controller.abort();
+  }, [cityId, destination]);
+
   if (checkingSession) return <SessionLoadingScreen />;
 
   if (!session) {
     const path = window.location.pathname.replace(/\/$/, "") || "/";
     if (path === "/how-it-works") return <HowItWorksPage />;
     if (path === "/privacy") return <PrivacyPage />;
-    return <LandingPage onSignIn={loadSession} notice={notice} accessTitle={accessTitle} />;
+    return <LandingPage onSignIn={loadSession} notice={notice || (currentWalkInvite() ? "Sign in to view your walk sharing invitation." : "")} accessTitle={accessTitle} />;
   }
 
   const disconnect = () => {

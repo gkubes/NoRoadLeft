@@ -17,10 +17,11 @@ type userExploration struct {
 	deletions userDeletionQueue
 	garmin    *garminLinker
 	sessions  browserSessions
+	sharing   *walkSharing
 }
 
 func newUserExploration(storage explorationStorage) *userExploration {
-	return &userExploration{storage: storage, cities: bundledCities, states: make(map[userID]*apiState)}
+	return &userExploration{storage: storage, sharing: newWalkSharing(), cities: bundledCities, states: make(map[userID]*apiState)}
 }
 
 func (store *userExploration) forUser(user userID) (*apiState, error) {
@@ -110,6 +111,9 @@ func (store *userExploration) requestDeletion(ctx context.Context, user userID) 
 }
 
 func (store *userExploration) purgeUser(ctx context.Context, user userID) error {
+	if err := store.sharing.purge(ctx, user); err != nil {
+		return err
+	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	if state := store.states[user]; state != nil {

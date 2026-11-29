@@ -178,7 +178,13 @@ func collection[T any](features []T, revisions Revisions) featureCollection[T] {
 	return featureCollection[T]{Type: "FeatureCollection", Features: features, Revisions: revisions}
 }
 
-func (area *area) feature(coverage map[string][]interval) neighborhoodFeature {
+func (area *area) featureWithSharing(personal, combined map[string][]interval) neighborhoodFeature {
+	feature := area.feature(personal)
+	feature.Properties.ProgressWithSharedWalks = area.progress(combined)
+	return feature
+}
+
+func (area *area) progress(coverage map[string][]interval) Progress {
 	explored := 0.0
 	for _, road := range area.roads {
 		explored += coveredLength(coverage[road.ID])
@@ -187,9 +193,13 @@ func (area *area) feature(coverage map[string][]interval) neighborhoodFeature {
 	if area.totalM > 0 {
 		percent = min(100, 100*explored/area.totalM)
 	}
+	return Progress{CompletionPercent: percent, ExploredLengthM: explored, TotalEligibleLengthM: area.totalM}
+}
+
+func (area *area) feature(coverage map[string][]interval) neighborhoodFeature {
 	return neighborhoodFeature{Type: "Feature", ID: area.ID, Geometry: neighborhoodGeometry{Type: "MultiPolygon", Coordinates: area.Coordinates},
 		Properties: neighborhoodProperties{Name: area.Name, BoundarySource: area.city.boundarySource,
-			Progress: Progress{CompletionPercent: percent, ExploredLengthM: explored, TotalEligibleLengthM: area.totalM}}}
+			Progress: area.progress(coverage)}}
 }
 
 func (road *street) feature(coverage []interval) roadFeature {

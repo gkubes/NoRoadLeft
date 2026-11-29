@@ -35,6 +35,21 @@ Application endpoints use the `/api/v1` base path. `/docs`, `/openapi.*`, `/sche
 | `GET` | `/api/v1/activity-imports/{importId}` | `get-activity-import` | Bearer | Poll GPX validation and map-matching status. |
 | `GET` | `/api/v1/activities/{activityId}` | `get-activity` | Bearer | Return an imported activity and progress summary. |
 | `GET` | `/api/v1/activities/{activityId}/matched-roads` | `get-activity-matched-roads` | Bearer | Return accepted matched road geometry as GeoJSON. |
+| `POST` | `/api/v1/walk-sharing/invites` | `create-walk-sharing-invite` | Bearer or session | Create a private, expiring invite for one walk, past walks, future walks, or both. |
+| `POST` | `/api/v1/walk-sharing/invites/preview` | `preview-walk-sharing-invite` | Bearer or session | Preview an invite without claiming it. |
+| `POST` | `/api/v1/walk-sharing/invites/accept` | `accept-walk-sharing-invite` | Bearer or session | Claim a private invite for the signed-in account. |
+| `GET` | `/api/v1/walk-sharing/invites` | `list-walk-sharing-invites` | Bearer or session | List your outgoing invites. |
+| `POST` | `/api/v1/walk-sharing/invites/{inviteId}/confirm` | `confirm-walk-sharing-invite` | Bearer or session | Confirm the person who accepted a history or future-walk invite. |
+| `DELETE` | `/api/v1/walk-sharing/invites/{inviteId}` | `cancel-walk-sharing-invite` | Bearer or session | Cancel an open invite or pending claim. |
+| `GET` | `/api/v1/walk-sharing/connections` | `list-walk-sharing-connections` | Bearer or session | List your own sharing connections. |
+| `POST` | `/api/v1/walk-sharing/shares` | `create-walk-share` | Bearer or session | Give a connected recipient credit for one completed walk. |
+| `GET` | `/api/v1/walk-sharing/shares` | `list-walk-shares` | Bearer or session | List walks you shared or received. |
+| `DELETE` | `/api/v1/walk-sharing/shares/{shareId}` | `delete-walk-share` | Bearer or session | Remove a walk from shared progress. |
+| `PUT` | `/api/v1/walk-sharing/connections/{connectionId}/auto-share` | `set-walk-auto-sharing` | Bearer or session | Pause or resume an approved outgoing rule. |
+| `DELETE` | `/api/v1/walk-sharing/connections/{connectionId}/auto-share` | `withdraw-walk-auto-sharing` | Bearer or session | Withdraw approval for incoming automatic shares. |
+| `GET` | `/api/v1/walk-sharing/history-shares/preview` | `preview-walk-history-share` | Bearer or session | Count your eligible historical walks. |
+| `POST` | `/api/v1/walk-sharing/history-shares` | `create-walk-history-share` | Bearer or session | Share your eligible history with a connected recipient. |
+| `GET` | `/api/v1/walk-sharing/history-shares/{historyShareId}` | `get-walk-history-share` | Bearer or session | Read the outcome of a history share. |
 
 ## City datasets and activity matching
 
@@ -102,3 +117,11 @@ Do not rewrite old change-log entries. Corrections should be recorded as a new e
 ### Google authentication
 
 - Added optional Google OpenID Connect bearer authentication for the configured Google account on all v1 operations. The default API-token mode supports existing private installs.
+
+
+### 2026-11-29
+
+- Added private invite links, one-time and historical walk shares, and recipient-approved automatic sharing. Invite tokens expire after seven days and are stored as digests.
+- Added optional multipart `keepPrivate` to GPX imports. Historical sharing skips those walks. Automatic sharing follows the time an activity is imported, including Garmin activities recorded earlier.
+- Added `progressWithSharedWalks` to neighborhood properties. Combined progress merges matched intervals from personal and shared walks so overlaps count once. Existing progress fields preserve personal coverage.
+- Apply history shares atomically and report the completed result. Imports already matching at the history cutoff contribute once their matching succeeds.

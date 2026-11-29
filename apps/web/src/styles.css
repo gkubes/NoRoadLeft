@@ -227,3 +227,28 @@ progress::-moz-progress-bar { background: #d5f0a3; }
 .map-preferences { margin: 0 0 1rem; padding: .55rem 1rem; border: 1px solid var(--app-line); border-radius: .25rem; background: #fff; }
 .map-preferences legend { padding: 0 .35rem; font-weight: 700; }
 .map-preferences label { display: flex; align-items: center; gap: .65rem; min-height: 2.75rem; cursor: pointer; }
+
+.walk-sharing-card {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line, #d6ded5);
+  border-radius: 0.75rem;
+}
+
+.walk-sharing-card h2,
+.walk-sharing-card h3,
+.walk-sharing-card p {
+  margin: 0;
+}
+
+.walk-sharing-card summary { cursor: pointer; }
+.walk-sharing-card ul { display: grid; gap: 0.5rem; list-style: none; padding: 0; }
+.walk-sharing-card li { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.walk-sharing-form { display: grid; gap: 0.5rem; margin-block: 0.75rem; }
+.walk-sharing-form label { display: grid; gap: 0.25rem; min-width: 0; }
+.walk-sharing-form input,
+.walk-sharing-form select { width: 100%; min-width: 0; padding: 0.5rem; font: inherit; }
+.walk-sharing-form button { justify-self: start; }
+.walk-import-privacy { display: flex; align-items: center; gap: 0.4rem; }

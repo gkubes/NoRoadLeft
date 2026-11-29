@@ -13,6 +13,7 @@ import (
 type importRecord struct {
 	ID, Hash, Status string
 	CreatedAt        time.Time
+	KeepPrivate      bool `json:",omitempty"`
 	MatchedLengthM   float64
 	NewlyExploredM   float64
 	NeighborhoodIDs  []string
@@ -56,7 +57,11 @@ func (state *apiState) persist(snapshot explorationSnapshot) error {
 }
 
 func (state *apiState) beginImport(hash string, track [][]position) (importRecord, bool) {
-	record, duplicate := state.reserveImport(hash)
+	return state.beginImportWithPrivacy(hash, track, false)
+}
+
+func (state *apiState) beginImportWithPrivacy(hash string, track [][]position, keepPrivate bool) (importRecord, bool) {
+	record, duplicate := state.reserveImportWithPrivacy(hash, keepPrivate)
 	if !duplicate && record.ID != "" {
 		go state.finishImport(record, track)
 	}
@@ -64,6 +69,10 @@ func (state *apiState) beginImport(hash string, track [][]position) (importRecor
 }
 
 func (state *apiState) reserveImport(hash string) (importRecord, bool) {
+	return state.reserveImportWithPrivacy(hash, false)
+}
+
+func (state *apiState) reserveImportWithPrivacy(hash string, keepPrivate bool) (importRecord, bool) {
 	state.mu.Lock()
 	defer state.mu.Unlock()
 	if state.deleted {
@@ -80,7 +89,7 @@ func (state *apiState) reserveImport(hash string) (importRecord, bool) {
 	id[6] = (id[6] & 0x0f) | 0x40
 	id[8] = (id[8] & 0x3f) | 0x80
 	uuid := fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
-	record := importRecord{ID: uuid, Hash: hash, Status: "queued", CreatedAt: time.Now().UTC()}
+	record := importRecord{ID: uuid, Hash: hash, KeepPrivate: keepPrivate, Status: "queued", CreatedAt: time.Now().UTC()}
 	state.hashes[hash] = uuid
 	state.pending[uuid] = record
 	return record, false

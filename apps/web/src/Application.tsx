@@ -1,3 +1,4 @@
+import { ShareActivity, WalkSharingSettings } from "./WalkSharing";
 import { GarminLink } from "./GarminLink";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { activityPage, errorMessage, type ActivitySummary, type Neighborhood } from "./api";
@@ -126,18 +127,19 @@ function ActivitiesWorkspace() {
         <div><span>Neighborhoods</span><strong>{selected.affectedNeighborhoodIds.length}</strong></div>
         <div><span>Status</span><strong>Completed</strong></div>
       </div>
+      <ShareActivity key={selected.id} activityId={selected.id} />
     </article>
   </section>;
 }
 
 function ProgressWorkspace({ areas }: { areas: Neighborhood[] }) {
-  const totals = areas.reduce((result, area) => ({ explored: result.explored + area.properties.exploredLengthM, eligible: result.eligible + area.properties.totalEligibleLengthM }), { explored: 0, eligible: 0 });
+  const totals = areas.reduce((result, area) => ({ explored: result.explored + area.properties.exploredLengthM, eligible: result.eligible + area.properties.totalEligibleLengthM, combined: result.combined + (area.properties.progressWithSharedWalks?.exploredLengthM ?? area.properties.exploredLengthM) }), { explored: 0, eligible: 0, combined: 0 });
   const completion = totals.eligible ? totals.explored / totals.eligible * 100 : 0;
-  const ranked = useMemo(() => areas.slice().sort((a, b) => b.properties.completionPercent - a.properties.completionPercent).slice(0, 8), [areas]);
+  const ranked = useMemo(() => areas.slice().sort((a, b) => (b.properties.progressWithSharedWalks?.completionPercent ?? b.properties.completionPercent) - (a.properties.progressWithSharedWalks?.completionPercent ?? a.properties.completionPercent)).slice(0, 8), [areas]);
   const started = areas.filter(({ properties }) => properties.exploredLengthM > 0).length;
   return <section className="progress-workspace">
     <div className="progress-summary-grid">
-      <article><span>Seattle coverage</span><strong>{completion.toFixed(2)}%</strong><small>Across eligible streets</small></article>
+      <article><span>Walked by you</span><strong>{completion.toFixed(2)}%</strong><small>{(totals.eligible ? totals.combined / totals.eligible * 100 : 0).toFixed(2)}% with shared walks</small></article>
       <article><span>Miles explored</span><strong>{miles(totals.explored).toFixed(1)}</strong><small>{miles(totals.eligible).toFixed(1)} eligible miles</small></article>
       <article><span>Neighborhoods started</span><strong>{started} / {areas.length}</strong><small>Any verified coverage</small></article>
     </div>
@@ -146,7 +148,7 @@ function ProgressWorkspace({ areas }: { areas: Neighborhood[] }) {
       {ranked.map((area, index) => <div className="ranking-row" key={area.id}>
         <b>{String(index + 1).padStart(2, "0")}</b>
         <div><span>{area.properties.name}</span><progress max={100} value={area.properties.completionPercent} /></div>
-        <strong>{area.properties.completionPercent.toFixed(1)}%</strong>
+        <strong>{area.properties.completionPercent.toFixed(1)}% personal<br />{(area.properties.progressWithSharedWalks?.completionPercent ?? area.properties.completionPercent).toFixed(1)}% with shared walks</strong>
       </div>)}
     </article>
   </section>;
@@ -205,6 +207,7 @@ function SettingsWorkspace({ garminNotice, onDeleteAccount, sidewalksOnly, onSid
     <div className="connection-list">
       <GarminLink returnNotice={garminNotice} />
     </div>
+    <WalkSharingSettings />
     <fieldset className="map-preferences">
       <legend>Map preferences</legend>
       <label><input type="checkbox" checked={sidewalksOnly} onChange={(event) => onSidewalksOnlyChange(event.target.checked)} />

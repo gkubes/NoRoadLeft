@@ -84,6 +84,10 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
     if (!headers.cookie?.includes("__Host-nrl_session=browser-session")) return route.fulfill({ status: 401 });
     if (request.method() !== "GET") expect(headers["x-noroadleft-request"]).toBe("browser");
     switch (url.pathname) {
+      case "/api/v1/walk-sharing/connections":
+      case "/api/v1/walk-sharing/invites":
+      case "/api/v1/walk-sharing/shares":
+        return route.fulfill({ json: { items: [] } });
       case "/api/v1/garmin":
         if (request.method() === "POST") {
           return route.fulfill({ json: { url: "https://connect.garmin.com/oauth2Confirm?state=test" } });
