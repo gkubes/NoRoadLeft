@@ -12,6 +12,14 @@ const destinations: Array<[Destination, string, string]> = [
   ["settings", "Settings", "ST"],
 ];
 
+const mobileNavigationPaths: Record<Destination, string> = {
+  map: "m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15",
+  activities: "M4 16.5v1A2.5 2.5 0 0 0 6.5 20c1.4 0 2.5-1 2.5-2.5V16a4 4 0 0 1 .4-1.8L11 9.7a3.8 3.8 0 0 0 .2-1.8C11 6.3 10 5 8.5 5 6.2 5 4 7.8 4 11v1.5m0 2.5h5.1M20 19.5v1a2.5 2.5 0 0 1-5 0V19a4 4 0 0 0-.4-1.8L13 12.7a3.8 3.8 0 0 1-.2-1.8C13 9.3 14 8 15.5 8c2.3 0 4.5 2.8 4.5 6v1.5m-5.1 2.5H20",
+  progress: "M3 3v18h18M8 16v-3m5 3V9m5 7V5",
+  plan: "M12 3v3m0 7v8M5 6h12.5l3.5 3.5-3.5 3.5H5z",
+  settings: "M4 7h8m4 0h4M4 12h3m4 0h9M4 17h11m4 0h1M12 5v4M7 10v4m8 1v4",
+};
+
 const miles = (meters: number) => meters / 1609.344;
 const formatMiles = (meters: number) => `${miles(meters).toFixed(2)} mi`;
 
@@ -27,8 +35,11 @@ function AppNavigation({ active, onNavigate }: { active: Destination; onNavigate
       </nav>
     </aside>
     <nav className="mobile-app-navigation" aria-label="Application navigation">
-      {destinations.map(([id, label, icon]) => <button key={id} className={active === id ? "active" : ""} onClick={() => onNavigate(id)} aria-current={active === id ? "page" : undefined}>
-        <i aria-hidden="true">{icon}</i><span>{label}</span>
+      {destinations.map(([id, label]) => <button key={id} className={active === id ? "active" : ""} onClick={() => onNavigate(id)} aria-current={active === id ? "page" : undefined}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d={mobileNavigationPaths[id]} />
+        </svg>
+        <span>{label}</span>
       </button>)}
     </nav>
   </>;

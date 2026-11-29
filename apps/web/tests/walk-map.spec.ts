@@ -177,7 +177,15 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
   await page.getByRole("button", { name: "Disconnect Garmin" }).click();
   await expect(page.getByRole("button", { name: "Connect Garmin", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Map" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileNavigation = page.locator(".mobile-app-navigation");
+  await expect(mobileNavigation).toBeVisible();
+  for (const label of ["Map", "Activities", "Progress", "Plan", "Settings"]) {
+    await expect(mobileNavigation.getByRole("button", { name: label }).locator("svg")).toBeVisible();
+  }
+  await mobileNavigation.getByRole("button", { name: "Map" }).click();
+  await expect(mobileNavigation.getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page");
+  await page.setViewportSize({ width: 1280, height: 720 });
   await expect(page.getByLabel("Seattle neighborhood")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Seattle neighborhood")).toBeVisible();
