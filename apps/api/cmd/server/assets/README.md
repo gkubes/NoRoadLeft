@@ -12,22 +12,22 @@ The boundary source is the City of Seattle Office of Planning and Community Deve
 
 ## Regenerate
 
-From the repository root, use Python 3.13 in a virtual environment. Use new revision identifiers if the inputs change. Pass the currently deployed snapshot as the coverage baseline. Coverage carries forward for segment IDs whose geometry and length are unchanged. Activity history is retained.
+From the repository root, build candidates with the Go refresh command. The JSON
+configuration uses the same keys as `geoRefresh.areas` in the Helm values. Use
+HTTPS sources or absolute `file://` URLs for local inputs. Pass the currently
+deployed snapshot directory as the coverage baseline. Coverage carries forward
+for segment IDs whose geometry and length are unchanged. Activity history is retained.
 
 ```sh
-pip install osmium==4.3.2 shapely==2.2.0 pyproj==3.8.0
-curl -fL 'https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Community_Reporting_Areas_ACS5Y10/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=geojson' -o seattle-cra.geojson
-curl -fL https://download.bbbike.org/osm/bbbike/Seattle/Seattle.osm.pbf -o seattle.osm.pbf
-python scripts/build_seattle_dataset.py seattle-cra.geojson seattle.osm.pbf \
-  apps/api/cmd/server/assets/seattle.json.gz \
-  --previous-snapshot /path/to/current-seattle.json.gz \
-  --road-revision bbbike-seattle-cd2f63becf6f-walking-v2 \
-  --boundary-revision seattle-cra-acs5y10
+go -C apps/api run ./cmd/geo-refresh /path/to/areas.json /path/to/candidates /path/to/baselines
 ```
 
-The source download URLs can serve updated data. Compare the source hashes before reusing the revision identifiers above.
+The web app uses a geometry-only basemap derived from the bundled Seattle snapshot.
+After promoting a candidate into the API asset, regenerate the web map context.
 
-The web app's overview uses a smaller, geometry-only basemap derived from the same road snapshot. After rebuilding the snapshot, run `python scripts/build_map_context.py` from the repository root to refresh it.
+```sh
+go -C apps/api run ./cmd/geo-refresh map-context cmd/server/assets/seattle.json.gz ../web/src/seattle-map-context.json
+```
 
 ## Weekly refresh
 
@@ -42,8 +42,8 @@ revisions, and replaces each candidate `<slug>.json.gz` atomically after a succe
 Failed downloads and builds leave the previous candidate in place. The job’s logs show
 updates, unchanged sources, and failures.
 
-Add entries to `geoRefresh.areas` with a unique slug, a WGS84 GeoJSON boundary URL,
-an OSM PBF URL, and the boundary ID and name property keys. Helm replaces the whole
+Add entries to `geoRefresh.areas` with a unique slug, an OSM PBF URL, a WGS84 GeoJSON
+boundary URL with valid Polygon or MultiPolygon features, and the boundary ID and name property keys. Helm replaces the whole
 list when overriding it, so include Seattle in the override if it should remain enabled.
 Future areas can generate datasets using the same job. The API and web map currently serve Seattle.
 

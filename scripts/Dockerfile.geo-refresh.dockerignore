@@ -1,4 +1,6 @@
 **
-!scripts/build_seattle_dataset.py
-!scripts/refresh_geo_areas.py
+!apps/api/go.mod
+!apps/api/go.sum
+!apps/api/cmd/geo-refresh/
+!apps/api/cmd/geo-refresh/**
 !apps/api/cmd/server/assets/seattle.json.gz

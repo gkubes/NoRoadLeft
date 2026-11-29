@@ -183,8 +183,7 @@ The limiter runs in memory in each API process. The deployment runs one API repl
 - `apps/web/`: React and TypeScript frontend, Leaflet dependency (BSD-2-Clause), and Nginx container.
 - `charts/`: Kubernetes Helm charts.
 - `openapi/`: generated public API contract.
-- `scripts/build_seattle_dataset.py`: build an API-ready map snapshot from GeoJSON and OSM PBF.
-- `scripts/refresh_geo_areas.py`: check configured sources and stage updated snapshots through the [weekly Helm CronJob](apps/api/cmd/server/assets/README.md#weekly-refresh).
+- `apps/api/cmd/geo-refresh/`: build geographic snapshots and check for updates through the [weekly Helm CronJob](apps/api/cmd/server/assets/README.md#weekly-refresh).
 
 The chart README is generated from `charts/noroadleft/values.yaml` with [helm-docs](https://github.com/norwoodj/helm-docs); its JSON Schema is generated with the [helm-values-schema-json](https://github.com/losisin/helm-values-schema-json) plugin from the same file. Install the repository hook once with `git config core.hooksPath .githooks`; it blocks commits with stale chart metadata. With both tools installed locally, regenerate both files with:
 
