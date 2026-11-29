@@ -3,4 +3,4 @@
 !apps/api/go.sum
 !apps/api/cmd/geo-refresh/
 !apps/api/cmd/geo-refresh/**
-!apps/api/cmd/server/assets/seattle.json.gz
+!apps/api/cmd/server/assets/*.json.gz

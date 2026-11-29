@@ -1,12 +1,13 @@
 package main
 
 import (
-	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,8 +15,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 )
 
-//go:embed assets/seattle.json.gz
-var seattleSnapshot []byte
+//go:embed assets/cities.json assets/*.json.gz
+var geographyAssets embed.FS
 
 type position [2]float64
 type bounds [4]float64
@@ -24,6 +25,7 @@ type area struct {
 	ID, Name    string
 	Coordinates [][][]position
 	bounds      bounds
+	city        *geography
 	roads       []*street
 	totalM      float64
 }
@@ -39,6 +41,11 @@ type street struct {
 }
 
 type geography struct {
+	City
+	boundarySource   string
+	projectionOrigin position
+	longitudeScale   float64
+	roadBounds       bounds
 	Revisions
 	AncestorRoadDataRevisions []string
 	bounds                    bounds
@@ -49,22 +56,35 @@ type geography struct {
 	grid                      map[gridCell][]*street
 }
 
-func loadSeattle() geography {
-	reader, err := gzip.NewReader(bytes.NewReader(seattleSnapshot))
+func loadGeography(file fs.FS, config cityDataset) (*geography, error) {
+	snapshot, err := file.Open("assets/" + config.Snapshot)
 	if err != nil {
-		panic(err)
+		return nil, err
+	}
+	defer snapshot.Close()
+	reader, err := gzip.NewReader(snapshot)
+	if err != nil {
+		return nil, err
 	}
 	defer reader.Close()
 	var data geography
 	if err := json.NewDecoder(reader).Decode(&data); err != nil {
-		panic(err)
+		return nil, err
 	}
+	if len(data.Neighborhoods) == 0 || len(data.Roads) == 0 || data.RoadDataRevision == "" || data.BoundaryDataRevision == "" {
+		return nil, fmt.Errorf("snapshot must contain neighborhoods, roads and data revisions")
+	}
+	data.City = config.City
+	data.NeighborhoodCount = len(data.Neighborhoods)
+	data.boundarySource = config.BoundarySource
 	data.bounds = emptyBounds()
+	data.roadBounds = emptyBounds()
 	data.areas = make(map[string]*area, len(data.Neighborhoods))
 	data.streets = make(map[string]*street, len(data.Roads))
 	data.grid = make(map[gridCell][]*street)
 	for i := range data.Neighborhoods {
 		area := &data.Neighborhoods[i]
+		area.city = &data
 		area.bounds = emptyBounds()
 		for _, polygon := range area.Coordinates {
 			for _, ring := range polygon {
@@ -75,48 +95,38 @@ func loadSeattle() geography {
 		}
 		data.bounds.add(position{area.bounds[0], area.bounds[1]})
 		data.bounds.add(position{area.bounds[2], area.bounds[3]})
+		if area.ID == "" || data.areas[area.ID] != nil || area.bounds == emptyBounds() {
+			return nil, fmt.Errorf("invalid or duplicate neighborhood %q", area.ID)
+		}
 		data.areas[area.ID] = area
 	}
+	data.projectionOrigin = position{(data.bounds[0] + data.bounds[2]) / 2, (data.bounds[1] + data.bounds[3]) / 2}
+	data.longitudeScale = metersPerDegree * math.Cos(data.projectionOrigin[1]*math.Pi/180)
 	for i := range data.Roads {
 		road := &data.Roads[i]
+		if road.ID == "" || data.streets[road.ID] != nil || len(road.Coordinates) < 2 || road.LengthM <= 0 {
+			return nil, fmt.Errorf("invalid or duplicate road %q", road.ID)
+		}
 		data.streets[road.ID] = road
 		road.bounds = emptyBounds()
 		for _, point := range road.Coordinates {
 			road.bounds.add(point)
+			data.roadBounds.add(point)
 		}
 		for _, id := range road.NeighborhoodIDs {
 			area := data.areas[id]
+			if area == nil {
+				return nil, fmt.Errorf("road %q references unknown neighborhood %q", road.ID, id)
+			}
 			area.roads = append(area.roads, road)
 			area.totalM += road.LengthM
 		}
 		data.index(road)
 	}
-	return data
-}
-
-var seattle = loadSeattle()
-
-func (data geography) upgradeCoverage(snapshot *explorationSnapshot) error {
-	if snapshot.RoadDataRevision == data.RoadDataRevision {
-		return nil
+	for _, area := range data.Neighborhoods {
+		slices.SortFunc(area.roads, func(a, b *street) int { return strings.Compare(a.ID, b.ID) })
 	}
-	revision := slices.Index(data.AncestorRoadDataRevisions, snapshot.RoadDataRevision)
-	if revision < 0 {
-		return fmt.Errorf("unsupported exploration road-data revision %q", snapshot.RoadDataRevision)
-	}
-	removeChanged := func(coverage map[string][]interval) {
-		for id := range coverage {
-			if road := data.streets[id]; road == nil || road.CoverageSinceRevision > revision {
-				delete(coverage, id)
-			}
-		}
-	}
-	removeChanged(snapshot.Coverage)
-	for _, record := range snapshot.Imports {
-		removeChanged(record.Matches)
-	}
-	snapshot.RoadDataRevision = data.RoadDataRevision
-	return nil
+	return &data, nil
 }
 
 func emptyBounds() bounds { return bounds{180, 90, -180, -90} }
@@ -164,8 +174,8 @@ func invalidBounds() error {
 	})
 }
 
-func collection[T any](features []T) featureCollection[T] {
-	return featureCollection[T]{Type: "FeatureCollection", Features: features, Revisions: seattle.Revisions}
+func collection[T any](features []T, revisions Revisions) featureCollection[T] {
+	return featureCollection[T]{Type: "FeatureCollection", Features: features, Revisions: revisions}
 }
 
 func (area *area) feature(coverage map[string][]interval) neighborhoodFeature {
@@ -178,7 +188,7 @@ func (area *area) feature(coverage map[string][]interval) neighborhoodFeature {
 		percent = min(100, 100*explored/area.totalM)
 	}
 	return neighborhoodFeature{Type: "Feature", ID: area.ID, Geometry: neighborhoodGeometry{Type: "MultiPolygon", Coordinates: area.Coordinates},
-		Properties: neighborhoodProperties{Name: area.Name, BoundarySource: "seattle_cra",
+		Properties: neighborhoodProperties{Name: area.Name, BoundarySource: area.city.boundarySource,
 			Progress: Progress{CompletionPercent: percent, ExploredLengthM: explored, TotalEligibleLengthM: area.totalM}}}
 }
 
@@ -228,13 +238,13 @@ func (area *area) listRoads(in *roadsInput, coverage map[string][]interval) (fea
 		}
 		features = append(features, item)
 	}
-	result := collection(features)
+	result := collection(features, area.city.Revisions)
 	result.NextCursor = cursor
 	return result, nil
 }
 
-func roadETag(in *roadsInput, user userID, revision uint64) string {
-	key := fmt.Sprintf("%s/%s/%s/%s/%d/%s/%v/%d/%s", seattle.RoadDataRevision, seattle.BoundaryDataRevision,
+func (area *area) roadETag(in *roadsInput, user userID, revision uint64) string {
+	key := fmt.Sprintf("%s/%s/%s/%s/%d/%s/%v/%d/%s", area.city.RoadDataRevision, area.city.BoundaryDataRevision,
 		in.NeighborhoodID, user, revision, in.BBox, in.Status, in.Limit, in.Cursor)
 	return fmt.Sprintf("W/\"%x\"", sha256.Sum256([]byte(key)))
 }

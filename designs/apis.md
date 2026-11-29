@@ -36,6 +36,20 @@ Application endpoints use the `/api/v1` base path. `/docs`, `/openapi.*`, `/sche
 | `GET` | `/api/v1/activities/{activityId}` | `get-activity` | Bearer | Return an imported activity and progress summary. |
 | `GET` | `/api/v1/activities/{activityId}/matched-roads` | `get-activity-matched-roads` | Bearer | Return accepted matched road geometry as GeoJSON. |
 
+## City datasets and activity matching
+
+The city catalog lists the datasets the API serves. Neighborhood collections use
+the selected city's revisions, and neighborhood and road IDs are unique across
+the catalog. The city parameter is required only on city-scoped reads.
+
+GPX imports and Garmin activities use track coordinates for matching. A track can
+credit streets in multiple cities, and a valid track outside coverage can
+complete with zero matched roads. Where city datasets overlap, each sample pair
+credits at most one road, using the lowest accepted match score. The matched-roads
+response includes a `cityRevisions` object keyed by city ID for the datasets
+represented in its features. A track with no matches returns empty features and
+an empty revision object.
+
 ## Planned Phase-One Endpoints
 
 All currently defined phase-one endpoints are implemented. Future additions will be listed here before implementation.

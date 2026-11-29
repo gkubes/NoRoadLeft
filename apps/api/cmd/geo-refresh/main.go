@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/peterstace/simplefeatures/geom"
@@ -27,10 +28,15 @@ const builderRevision = "go-v1"
 
 type areaConfig struct {
 	Slug                 string `json:"slug"`
+	Snapshot             string `json:"snapshot"`
 	BoundaryURL          string `json:"boundaryURL"`
 	RoadURL              string `json:"roadURL"`
 	BoundaryIDProperty   string `json:"boundaryIdProperty"`
 	BoundaryNameProperty string `json:"boundaryNameProperty"`
+}
+
+func (area areaConfig) datasetSlug() string {
+	return strings.TrimSuffix(area.Snapshot, ".json.gz")
 }
 
 var (
@@ -75,10 +81,15 @@ func refreshAreas(configPath, output, baselines string) error {
 		return fmt.Errorf("configure at least one area")
 	}
 	seen := make(map[string]bool)
+	snapshots := make(map[string]bool)
 	for _, area := range areas {
 		if !slugPattern.MatchString(area.Slug) || seen[area.Slug] {
 			return fmt.Errorf("area slug must be valid and unique: %q", area.Slug)
 		}
+		if !strings.HasSuffix(area.Snapshot, ".json.gz") || !slugPattern.MatchString(area.datasetSlug()) || snapshots[area.Snapshot] {
+			return fmt.Errorf("%s: snapshot filename must be valid and unique: %q", area.Slug, area.Snapshot)
+		}
+		snapshots[area.Snapshot] = true
 		if area.BoundaryURL == "" || area.RoadURL == "" || area.BoundaryIDProperty == "" || area.BoundaryNameProperty == "" {
 			return fmt.Errorf("%s: both source URLs and boundary property names are required", area.Slug)
 		}
@@ -87,6 +98,16 @@ func refreshAreas(configPath, output, baselines string) error {
 	if err := os.MkdirAll(output, 0755); err != nil {
 		return err
 	}
+	// The weekly CronJob and the on-change Job share this output directory.
+	lock, err := os.OpenFile(filepath.Join(output, ".refresh.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return fmt.Errorf("open refresh lock: %w", err)
+	}
+	defer lock.Close()
+	if err := lockRefresh(lock); err != nil {
+		return fmt.Errorf("acquire refresh lock: %w", err)
+	}
+
 	var failures []error
 	for _, area := range areas {
 		if err := refresh(area, output, baselines); err != nil {
@@ -97,9 +118,8 @@ func refreshAreas(configPath, output, baselines string) error {
 }
 
 func refresh(area areaConfig, output, baselines string) error {
-	name := area.Slug + ".json.gz"
-	candidate := filepath.Join(output, name)
-	baseline, err := readOptionalSnapshot(filepath.Join(baselines, name))
+	candidate := filepath.Join(output, area.Snapshot)
+	baseline, err := readOptionalSnapshot(filepath.Join(baselines, area.Snapshot))
 	if err != nil {
 		return fmt.Errorf("read baseline: %w", err)
 	}
@@ -123,8 +143,8 @@ func refresh(area areaConfig, output, baselines string) error {
 	if err != nil {
 		return err
 	}
-	boundaryRevision := revision(area.Slug, string(boundaryKey))
-	roadRevision := revision(area.Slug, roadHash+"/"+boundaryRevision+"/"+builderRevision)
+	boundaryRevision := revision(area.datasetSlug(), string(boundaryKey))
+	roadRevision := revision(area.datasetSlug(), roadHash+"/"+boundaryRevision+"/"+builderRevision)
 	existing, err := readOptionalSnapshot(candidate)
 	if err != nil {
 		return fmt.Errorf("read candidate: %w", err)
@@ -155,7 +175,7 @@ func refresh(area areaConfig, output, baselines string) error {
 	if err != nil {
 		return err
 	}
-	data, err := buildDataset(boundaries, network, area.Slug, roadRevision, boundaryRevision)
+	data, err := buildDataset(boundaries, network, area.datasetSlug(), roadRevision, boundaryRevision)
 	if err != nil {
 		return err
 	}

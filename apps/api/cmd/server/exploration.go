@@ -20,11 +20,12 @@ type importRecord struct {
 }
 
 type explorationSnapshot struct {
-	Owner            userID `json:",omitempty"`
-	RoadDataRevision string
-	Revision         uint64
-	Coverage         map[string][]interval
-	Imports          map[string]importRecord
+	Owner                 userID `json:",omitempty"`
+	RoadDataRevisions     map[string]string
+	LegacySeattleRevision string `json:"RoadDataRevision,omitempty"`
+	Revision              uint64
+	Coverage              map[string][]interval
+	Imports               map[string]importRecord
 }
 
 type apiState struct {
@@ -33,14 +34,15 @@ type apiState struct {
 	hashes  map[string]string
 	pending map[string]importRecord
 	storage explorationStorage
+	cities  *cityCatalog
 	deleted bool
 }
 
-func newExplorationState(user userID, storage explorationStorage) *apiState {
+func newExplorationState(user userID, storage explorationStorage, cities *cityCatalog) *apiState {
 	return &apiState{
-		explorationSnapshot: explorationSnapshot{Owner: user, RoadDataRevision: seattle.RoadDataRevision,
+		explorationSnapshot: explorationSnapshot{Owner: user, RoadDataRevisions: cities.roadRevisions(),
 			Coverage: map[string][]interval{}, Imports: map[string]importRecord{}},
-		hashes: map[string]string{}, pending: map[string]importRecord{}, storage: storage,
+		hashes: map[string]string{}, pending: map[string]importRecord{}, storage: storage, cities: cities,
 	}
 }
 
@@ -93,7 +95,7 @@ func (state *apiState) finishImport(record importRecord, track [][]position) {
 	}
 	state.pending[record.ID] = record
 	state.mu.Unlock()
-	record.Matches = seattle.match(track)
+	record.Matches = state.cities.match(track)
 
 	state.mu.Lock()
 	defer state.mu.Unlock()
@@ -112,7 +114,7 @@ func (state *apiState) finishImport(record importRecord, track [][]position) {
 		record.MatchedLengthM += coveredLength(matched)
 		record.NewlyExploredM += max(0, gain)
 		if gain > 0 {
-			for _, area := range seattle.streets[id].NeighborhoodIDs {
+			for _, area := range state.cities.roadCities[id].streets[id].NeighborhoodIDs {
 				affected[area] = true
 			}
 		}

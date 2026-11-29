@@ -65,6 +65,34 @@ components:
         - newlyExploredLengthM
         - affectedNeighborhoodIds
       type: object
+    ActivityRoadCollection:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/ActivityRoadCollection.json
+          format: uri
+          readOnly: true
+          type: string
+        cityRevisions:
+          additionalProperties:
+            $ref: "#/components/schemas/Revisions"
+          description: Current revisions keyed by city ID for the datasets represented in features.
+          type: object
+        features:
+          items:
+            $ref: "#/components/schemas/RoadFeature"
+          type: array
+        type:
+          enum:
+            - FeatureCollection
+          type: string
+      required:
+        - type
+        - features
+        - cityRevisions
+      type: object
     ActivitySummary:
       additionalProperties: false
       properties:
@@ -571,7 +599,8 @@ components:
       additionalProperties: false
       properties:
         boundarySource:
-          enum:
+          description: Source identifier for this city’s neighborhood boundaries.
+          examples:
             - seattle_cra
           type: string
         completionPercent:
@@ -595,6 +624,21 @@ components:
         - completionPercent
         - exploredLengthM
         - totalEligibleLengthM
+      type: object
+    Revisions:
+      additionalProperties: false
+      properties:
+        boundaryDataRevision:
+          examples:
+            - seattle-cra-acs5y10
+          type: string
+        roadDataRevision:
+          examples:
+            - bbbike-seattle-cd2f63becf6f-walking-v2
+          type: string
+      required:
+        - roadDataRevision
+        - boundaryDataRevision
       type: object
     RoadFeature:
       additionalProperties: false
@@ -941,7 +985,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/FeatureCollectionRoadFeature"
+                $ref: "#/components/schemas/ActivityRoadCollection"
           description: OK
         "401":
           content:
@@ -999,7 +1043,7 @@ paths:
         - activities
   /api/v1/activity-imports:
     post:
-      description: Upload one GPX track file up to 25 MiB and 250,000 points. The file must have a track segment with at least two distinct WGS84 points. When present, times must be RFC 3339 and in recording order.
+      description: Upload one GPX track file up to 25 MiB and 250,000 points. The file must have a track segment with at least two distinct WGS84 points. When present, times must be RFC 3339 and in recording order. Coordinates determine which city datasets are used. A valid track outside all supported cities can complete with zero matches.
       operationId: create-activity-import
       parameters:
         - description: Required when authenticating with a browser session cookie.

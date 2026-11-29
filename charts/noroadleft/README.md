@@ -48,8 +48,7 @@ Kubernetes: `>=1.29.0-0`
 | gateway.hostnames | list | `[]` | Hostnames accepted by the HTTPRoute. Required when enabled. |
 | gateway.parentRefs | list | `[]` | Gateway parent references. Each item needs `name`; `namespace` and `sectionName` are optional. |
 | gateway.path | string | `"/"` | Path prefix matched by the HTTPRoute. |
-| geoRefresh.areas | list | `[{"boundaryIdProperty":"CRA_NO","boundaryNameProperty":"GEN_ALIAS","boundaryURL":"https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Community_Reporting_Areas_ACS5Y10/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=geojson","roadURL":"https://download.bbbike.org/osm/bbbike/Seattle/Seattle.osm.pbf","slug":"seattle"}]` | Area sources and the GeoJSON properties used for boundary IDs and names. |
-| geoRefresh.enabled | bool | `true` | Run the weekly geographic dataset refresh CronJob. |
+| geoRefresh.enabled | bool | `true` | Run scheduled and on-change geographic dataset refresh jobs. |
 | geoRefresh.existingClaim | string | `""` | Existing writable PVC for candidate snapshots. Empty provisions a claim. |
 | geoRefresh.image | string | `""` | Fully qualified refresh image. Empty uses the API repository with a -geo-refresh suffix and the API tag. |
 | geoRefresh.schedule | string | `"0 4 * * 1"` | Cron schedule, evaluated in UTC. |

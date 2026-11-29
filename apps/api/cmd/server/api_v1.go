@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -52,6 +54,12 @@ type featureCollection[T any] struct {
 	Revisions
 	NextCursor string `json:"nextCursor,omitempty"`
 }
+type activityRoadCollection struct {
+	Type          string               `json:"type" enum:"FeatureCollection"`
+	Features      []roadFeature        `json:"features" nullable:"false"`
+	CityRevisions map[string]Revisions `json:"cityRevisions" doc:"Current revisions keyed by city ID for the datasets represented in features."`
+}
+
 type Progress struct {
 	CompletionPercent    float64 `json:"completionPercent" minimum:"0" maximum:"100"`
 	ExploredLengthM      float64 `json:"exploredLengthM" minimum:"0"`
@@ -59,7 +67,7 @@ type Progress struct {
 }
 type neighborhoodProperties struct {
 	Name           string `json:"name"`
-	BoundarySource string `json:"boundarySource" enum:"seattle_cra"`
+	BoundarySource string `json:"boundarySource" example:"seattle_cra" doc:"Source identifier for this city’s neighborhood boundaries."`
 	Progress
 }
 type roadProperties struct {
@@ -190,13 +198,11 @@ func limitUpload(api huma.API) func(huma.Context, func(huma.Context)) {
 	}
 }
 
-func notFoundID(id, want string) error {
-	if id != want {
-		return huma.Error404NotFound("resource not found")
-	}
-	return nil
-}
 func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
+	cities := bundledCities
+	if store != nil {
+		cities = store.cities
+	}
 	api.OpenAPI().Components.SecuritySchemes = map[string]*huma.SecurityScheme{"bearerAuth": {Type: "http", Scheme: "bearer", Description: "Google OpenID Connect ID token."},
 		"browserSession": {Type: "apiKey", In: "cookie", Name: browserSessionCookie, Description: "Server-issued HTTPS session. Cookie-authenticated writes require X-NoRoadLeft-Request: browser."}}
 	limits := &userRateLimits{buckets: make(map[userID]userRequestBucket)}
@@ -249,24 +255,29 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 	})
 	huma.Register(api, secure(huma.Operation{OperationID: "list-cities", Method: http.MethodGet, Path: "/api/v1/cities", Summary: "List supported cities", Tags: []string{"cities"}}), func(context.Context, *struct{}) (*listCitiesResponse, error) {
 		var out listCitiesResponse
-		out.Body.Items = []City{{ID: seattleID, Slug: "seattle-wa", Name: "Seattle", Region: "WA", CountryCode: "US", NeighborhoodCount: len(seattle.Neighborhoods)}}
+		out.Body.Items = make([]City, 0, len(cities.cities))
+		for _, city := range cities.cities {
+			out.Body.Items = append(out.Body.Items, city.City)
+		}
 		return &out, nil
 	})
 	huma.Register(api, secure(huma.Operation{OperationID: "get-city", Method: http.MethodGet, Path: "/api/v1/cities/{cityId}", Summary: "Get city metadata", Tags: []string{"cities"}}), func(_ context.Context, in *getCityInput) (*getCityResponse, error) {
-		if err := notFoundID(in.CityID, seattleID); err != nil {
-			return nil, err
+		city := cities.byID[in.CityID]
+		if city == nil {
+			return nil, huma.Error404NotFound("city not found")
 		}
 		var out getCityResponse
-		out.Body.City = City{ID: seattleID, Slug: "seattle-wa", Name: "Seattle", Region: "WA", CountryCode: "US", NeighborhoodCount: len(seattle.Neighborhoods)}
-		out.Body.Bounds = seattle.bounds
-		out.Body.Revisions = seattle.Revisions
+		out.Body.City = city.City
+		out.Body.Bounds = city.bounds
+		out.Body.Revisions = city.Revisions
 		return &out, nil
 	})
 	huma.Register(api, secure(huma.Operation{OperationID: "list-city-neighborhoods", Errors: []int{http.StatusInternalServerError}, Method: http.MethodGet, Path: "/api/v1/cities/{cityId}/neighborhoods", Summary: "List neighborhood boundaries and progress", Description: "Bounding box coordinates must be ordered and within WGS84 bounds.", Tags: []string{"neighborhoods"}}), func(ctx context.Context, in *neighborhoodsInput) (*struct {
 		Body featureCollection[neighborhoodFeature]
 	}, error) {
-		if err := notFoundID(in.CityID, seattleID); err != nil {
-			return nil, err
+		city := cities.byID[in.CityID]
+		if city == nil {
+			return nil, huma.Error404NotFound("city not found")
 		}
 		box, err := parseBounds(in.BBox)
 		if err != nil {
@@ -278,16 +289,16 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 		}
 		state.mu.RLock()
 		defer state.mu.RUnlock()
-		features := make([]neighborhoodFeature, 0, len(seattle.Neighborhoods))
-		for i := range seattle.Neighborhoods {
-			area := &seattle.Neighborhoods[i]
+		features := make([]neighborhoodFeature, 0, len(city.Neighborhoods))
+		for i := range city.Neighborhoods {
+			area := &city.Neighborhoods[i]
 			if box.intersects(area.bounds) {
 				features = append(features, area.feature(state.Coverage))
 			}
 		}
 		return &struct {
 			Body featureCollection[neighborhoodFeature]
-		}{Body: collection(features)}, nil
+		}{Body: collection(features, city.Revisions)}, nil
 	})
 	huma.Register(api, secure(huma.Operation{OperationID: "get-neighborhood", Errors: []int{http.StatusInternalServerError}, Method: http.MethodGet, Path: "/api/v1/neighborhoods/{neighborhoodId}", Summary: "Get a neighborhood boundary and progress", Tags: []string{"neighborhoods"}}), func(ctx context.Context, in *neighborhoodInput) (*struct {
 		Body struct {
@@ -295,7 +306,7 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 			Revisions
 		}
 	}, error) {
-		area := seattle.areas[in.NeighborhoodID]
+		area := cities.neighborhoods[in.NeighborhoodID]
 		if area == nil {
 			return nil, huma.Error404NotFound("neighborhood not found")
 		}
@@ -312,11 +323,11 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 		state.mu.RLock()
 		defer state.mu.RUnlock()
 		out.Body.Feature = area.feature(state.Coverage)
-		out.Body.Revisions = seattle.Revisions
+		out.Body.Revisions = area.city.Revisions
 		return out, nil
 	})
 	huma.Register(api, secure(huma.Operation{OperationID: "list-neighborhood-roads", Errors: []int{http.StatusInternalServerError}, Method: http.MethodGet, Path: "/api/v1/neighborhoods/{neighborhoodId}/roads", Summary: "List road segments and exploration state", Description: "Bounding box coordinates must be ordered and within WGS84 bounds. Use the cursor returned for this neighborhood.", Responses: map[string]*huma.Response{"304": {Description: "Road collection unchanged."}}, Tags: []string{"roads"}}), func(ctx context.Context, in *roadsInput) (*roadsResponse, error) {
-		area := seattle.areas[in.NeighborhoodID]
+		area := cities.neighborhoods[in.NeighborhoodID]
 		if area == nil {
 			return nil, huma.Error404NotFound("neighborhood not found")
 		}
@@ -330,7 +341,7 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 		if err != nil {
 			return nil, err
 		}
-		etag := roadETag(in, state.Owner, state.Revision)
+		etag := area.roadETag(in, state.Owner, state.Revision)
 		for _, tag := range strings.Split(in.IfNoneMatch, ",") {
 			tag = strings.TrimSpace(tag)
 			if tag == "*" || strings.TrimPrefix(tag, "W/") == strings.TrimPrefix(etag, "W/") {
@@ -339,7 +350,7 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 		}
 		return &roadsResponse{Status: http.StatusOK, ETag: etag, CacheControl: "private, no-cache", Body: body}, nil
 	})
-	huma.Register(api, secure(huma.Operation{OperationID: "create-activity-import", Method: http.MethodPost, Path: "/api/v1/activity-imports", Summary: "Upload a GPX activity", Tags: []string{"activity-imports"}, DefaultStatus: http.StatusAccepted, Errors: []int{http.StatusRequestEntityTooLarge, http.StatusInternalServerError}, Description: "Upload one GPX track file up to 25 MiB and 250,000 points. The file must have a track segment with at least two distinct WGS84 points. When present, times must be RFC 3339 and in recording order."}), func(ctx context.Context, in *importInput) (*importResponse, error) {
+	huma.Register(api, secure(huma.Operation{OperationID: "create-activity-import", Method: http.MethodPost, Path: "/api/v1/activity-imports", Summary: "Upload a GPX activity", Tags: []string{"activity-imports"}, DefaultStatus: http.StatusAccepted, Errors: []int{http.StatusRequestEntityTooLarge, http.StatusInternalServerError}, Description: "Upload one GPX track file up to 25 MiB and 250,000 points. The file must have a track segment with at least two distinct WGS84 points. When present, times must be RFC 3339 and in recording order. Coordinates determine which city datasets are used. A valid track outside all supported cities can complete with zero matches."}), func(ctx context.Context, in *importInput) (*importResponse, error) {
 		state, err := store.forRequest(ctx)
 		if err != nil {
 			return nil, err
@@ -415,7 +426,7 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 		return out, nil
 	})
 	huma.Register(api, secure(huma.Operation{OperationID: "get-activity-matched-roads", Errors: []int{http.StatusInternalServerError}, Method: http.MethodGet, Path: "/api/v1/activities/{activityId}/matched-roads", Summary: "Get accepted matched road geometry", Tags: []string{"activities"}}), func(ctx context.Context, in *activityInput) (*struct {
-		Body featureCollection[roadFeature]
+		Body activityRoadCollection
 	}, error) {
 		state, err := store.forRequest(ctx)
 		if err != nil {
@@ -425,14 +436,15 @@ func registerV1(api huma.API, store *userExploration, verify bearerVerifier) {
 		if !ok {
 			return nil, huma.Error404NotFound("activity not found")
 		}
-		features := make([]roadFeature, 0, len(record.Matches))
-		for _, road := range seattle.Roads {
-			if coverage := record.Matches[road.ID]; len(coverage) > 0 {
-				features = append(features, road.feature(coverage))
-			}
+		body := activityRoadCollection{
+			Type: "FeatureCollection", Features: make([]roadFeature, 0, len(record.Matches)),
+			CityRevisions: make(map[string]Revisions),
 		}
-		return &struct {
-			Body featureCollection[roadFeature]
-		}{Body: collection(features)}, nil
+		for _, id := range slices.Sorted(maps.Keys(record.Matches)) {
+			city := cities.roadCities[id]
+			body.Features = append(body.Features, city.streets[id].feature(record.Matches[id]))
+			body.CityRevisions[city.ID] = city.Revisions
+		}
+		return &struct{ Body activityRoadCollection }{Body: body}, nil
 	})
 }

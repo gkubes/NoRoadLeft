@@ -12,6 +12,7 @@ import (
 type userExploration struct {
 	mu        sync.Mutex
 	storage   explorationStorage
+	cities    *cityCatalog
 	states    map[userID]*apiState
 	deletions userDeletionQueue
 	garmin    *garminLinker
@@ -19,7 +20,7 @@ type userExploration struct {
 }
 
 func newUserExploration(storage explorationStorage) *userExploration {
-	return &userExploration{storage: storage, states: make(map[userID]*apiState)}
+	return &userExploration{storage: storage, cities: bundledCities, states: make(map[userID]*apiState)}
 }
 
 func (store *userExploration) forUser(user userID) (*apiState, error) {
@@ -32,7 +33,7 @@ func (store *userExploration) loadUser(ctx context.Context, user userID) (*apiSt
 	if state := store.states[user]; state != nil {
 		return state, nil
 	}
-	state := newExplorationState(user, store.storage)
+	state := newExplorationState(user, store.storage, store.cities)
 	if store.storage != nil {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
@@ -45,7 +46,7 @@ func (store *userExploration) loadUser(ctx context.Context, user userID) (*apiSt
 				snapshot.Coverage == nil || snapshot.Imports == nil {
 				return nil, errors.New("invalid exploration snapshot for user or road-data revision")
 			}
-			if err := seattle.upgradeCoverage(&snapshot); err != nil {
+			if err := store.cities.upgradeCoverage(&snapshot); err != nil {
 				return nil, err
 			}
 			state.explorationSnapshot = snapshot
