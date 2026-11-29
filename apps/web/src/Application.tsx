@@ -39,15 +39,14 @@ function AppNavigation({ active, onNavigate }: { active: Destination; onNavigate
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d={mobileNavigationPaths[id]} />
         </svg>
-        <span>{label}</span>
+        <span>{active === "map" && id === "map" ? "Live" : active === "map" && id === "activities" ? "Walks" : label}</span>
       </button>)}
     </nav>
   </>;
 }
 
-function WorkspaceHeader({ destination, onDisconnect }: { destination: Destination; onDisconnect: () => void }) {
-  const titles: Record<Destination, [string, string]> = {
-    map: ["Explore / Seattle", "Coverage map"],
+function WorkspaceHeader({ destination, onDisconnect }: { destination: Exclude<Destination, "map">; onDisconnect: () => void }) {
+  const titles: Record<Exclude<Destination, "map">, [string, string]> = {
     activities: ["Field log", "Activities"],
     progress: ["Exploration report", "Progress"],
     plan: ["Route workbench", "Plan an outing"],
@@ -236,10 +235,10 @@ export function Application({
   if (destination === "progress") workspace = <ProgressWorkspace areas={areas} />;
   if (destination === "plan") workspace = <PlanWorkspace />;
   if (destination === "settings") workspace = <SettingsWorkspace garminNotice={garminNotice} onDeleteAccount={onDeleteAccount} />;
-  return <div className="application-shell">
+  return <div className={`application-shell${destination === "map" ? " application-map" : ""}`}>
     <AppNavigation active={destination} onNavigate={onNavigate} />
     <div className="application-main">
-      <WorkspaceHeader destination={destination} onDisconnect={onDisconnect} />
+      {destination !== "map" && <WorkspaceHeader destination={destination} onDisconnect={onDisconnect} />}
       <main className={`workspace workspace-${destination}`}>
         {sessionNotice && <p className="notice" role="status">{sessionNotice}</p>}
         {workspace}

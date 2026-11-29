@@ -1,18 +1,20 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
-import type { FeatureCollection, Position } from "geojson";
+import type { FeatureCollection, MultiLineString, Position } from "geojson";
 import { errorMessage, roadPage, type Neighborhood, type Road, type RoadStatus } from "./api";
 import { formatPercent } from "./LiveViewControls";
 import "leaflet/dist/leaflet.css";
 
-export const roadColors: Record<RoadStatus, string> = {
-  completed: "#34764e", partial: "#b76a25", unvisited: "#798b8d",
+const roadColors: Record<RoadStatus, string> = {
+  completed: "#1e4a36", partial: "#d78342", unvisited: "#a8b5ae",
 };
 
-export type MapView = { id: string; center?: L.LatLngTuple };
+export type MapView = { id?: string; center?: L.LatLngTuple; zoom?: number; preview?: boolean };
+
+const GROUPED_ZOOM = 11;
 
 function createMap(container: HTMLDivElement) {
-  const map = L.map(container, { zoomControl: false, preferCanvas: true, minZoom: 9, maxZoom: 19 })
+  const map = L.map(container, { zoomControl: false, preferCanvas: true, minZoom: 9, maxZoom: 19, zoomAnimation: false, zoomSnap: .25 })
     .setView([47.6167, -122.321], 12);
   L.control.zoom({ position: "topright" }).addTo(map);
   map.attributionControl.setPrefix(false);
@@ -20,11 +22,17 @@ function createMap(container: HTMLDivElement) {
   const boundaries = L.geoJSON<Neighborhood["properties"], Neighborhood["geometry"]>().addTo(map);
   const roadPane = map.createPane("roads");
   roadPane.style.zIndex = "410";
+  const contextPane = map.createPane("context");
+  contextPane.style.zIndex = "405";
+  contextPane.style.pointerEvents = "none";
+  const context = L.geoJSON<unknown, MultiLineString>(undefined, {
+    pane: "context", interactive: false, style: { color: "#a8b5ae", weight: 1.5, opacity: .55 },
+  }).addTo(map);
   const roads = L.geoJSON<Road["properties"], Road["geometry"]>(undefined, {
     pane: "roads",
     style: (feature) => {
       const status = feature?.properties.status ?? "unvisited";
-      return { color: roadColors[status], weight: status === "unvisited" ? 1.7 : 3.7, opacity: 0.9 };
+      return { color: roadColors[status], weight: status === "unvisited" ? 1.25 : 3, opacity: .82 };
     },
     onEachFeature: ({ properties }, layer) => {
       const label = document.createElement("span");
@@ -35,29 +43,43 @@ function createMap(container: HTMLDivElement) {
   map.createPane("location").style.zIndex = "420";
   const location = L.layerGroup().addTo(map);
   const progressPins = L.layerGroup().addTo(map);
-  return { map, boundaries, roads, location, progressPins };
+  return { map, boundaries, context, roads, location, progressPins };
 }
 
 type Props = {
   areas: Neighborhood[];
-  view: MapView | null;
+  view: MapView;
+  homeId?: string;
+  grouped: boolean;
   location: L.LatLngTuple | null;
   onSelect: (id: string) => void;
+  onExploreRegion: (center: L.LatLngTuple, zoom: number) => void;
+  onGrouped: (grouped: boolean) => void;
   onStatus: (status: string) => void;
 };
 
-export function StreetMap({ areas, view, location, onSelect, onStatus }: Props) {
+export function StreetMap({ areas, view, homeId, grouped, location, onSelect, onExploreRegion, onGrouped, onStatus }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const layers = useRef<ReturnType<typeof createMap> | null>(null);
-  const selectedId = view?.id;
+  const selectedId = view.id;
+  const areasAvailable = areas.length > 0;
 
   useEffect(() => {
     const element = container.current!;
     const state = createMap(element);
     layers.current = state;
+    const controller = new AbortController();
+    void fetch(new URL("./seattle-map-context.json", import.meta.url), { signal: controller.signal }).then(async (response) => {
+      if (!response.ok) return;
+      const geometry: MultiLineString = await response.json();
+      if (!controller.signal.aborted) state.context.addData(geometry);
+    }).catch(() => {
+      // Neighborhoods and tracked roads can still render if the context asset is unavailable.
+    });
     const observer = new ResizeObserver(() => state.map.invalidateSize({ pan: false }));
     observer.observe(element);
     return () => {
+      controller.abort();
       observer.disconnect();
       state.map.remove();
       layers.current = null;
@@ -77,59 +99,106 @@ export function StreetMap({ areas, view, location, onSelect, onStatus }: Props) 
   }, [areas, onSelect]);
 
   useEffect(() => {
-    layers.current!.boundaries.setStyle((feature) => feature?.id === selectedId
-      ? { color: "#567e62", weight: 2, fillColor: "#f5f3e4", fillOpacity: .92, dashArray: "6 4" }
-      : { color: "#97b2a8", weight: 1, fillColor: "#e5ece6", fillOpacity: .85, dashArray: undefined });
-  }, [areas, selectedId]);
+    layers.current!.boundaries.setStyle((feature) => {
+      const selected = (!grouped || view.preview) && feature?.id === selectedId;
+      return {
+        color: selected ? "#10261c" : "#a8b5ae",
+        weight: selected ? (view.preview ? 3 : 2) : grouped ? 0 : 1,
+        fillColor: selected ? "#e0ebce" : "#e5ece7",
+        fillOpacity: 1,
+        dashArray: selected && !view.preview ? "6 5" : undefined,
+      };
+    });
+  }, [areas, grouped, selectedId, view.preview]);
 
   useEffect(() => {
-    const { boundaries, progressPins } = layers.current!;
-    progressPins.clearLayers();
-    const area = areas.find(({ id }) => id === selectedId);
-    const polygon = boundaries.getLayers().find(
-      (layer) => layer instanceof L.Polygon && layer.feature?.id === selectedId,
-    );
-    if (!area || !(polygon instanceof L.Polygon) || !polygon.getBounds().isValid()) return;
+    const { map, boundaries, progressPins } = layers.current!;
+    const drawPins = () => {
+      const grouped = map.getZoom() <= GROUPED_ZOOM;
+      onGrouped(grouped);
+      progressPins.clearLayers();
+      const entries = boundaries.getLayers().flatMap((layer) => {
+        if (!(layer instanceof L.Polygon) || !layer.getBounds().isValid()) return [];
+        const area = areas.find(({ id }) => id === layer.feature?.id);
+        return area ? [{ area, polygon: layer, center: layer.getCenter() }] : [];
+      });
 
-    const percent = formatPercent(area.properties.completionPercent);
-    const bubble = document.createElement("span");
-    bubble.className = "neighborhood-progress-bubble";
-    bubble.textContent = percent;
-    bubble.setAttribute("role", "img");
-    bubble.setAttribute("aria-label", `${area.properties.name}: ${percent} complete`);
-    L.marker(polygon.getCenter(), {
-      interactive: false,
-      keyboard: false,
-      icon: L.divIcon({
-        className: "neighborhood-progress-pin",
-        html: bubble,
-        iconSize: [112, 72],
-        iconAnchor: [56, 72],
-      }),
-    }).addTo(progressPins);
-  }, [areas, selectedId, onSelect]);
+      if (grouped && !view.preview) {
+        const regions = new Map<string, typeof entries>();
+        for (const entry of entries) {
+          const { lat, lng } = entry.center;
+          const name = lat >= 47.655 ? "North Seattle" : lng < -122.36
+            ? "West Seattle" : lat < 47.59 ? "South Seattle" : "Central Seattle";
+          const region = regions.get(name) ?? [];
+          region.push(entry);
+          regions.set(name, region);
+        }
+        for (const [name, region] of regions) {
+          const bounds = L.latLngBounds(region.map(({ center }) => center));
+          const explored = region.reduce((sum, { area }) => sum + area.properties.exploredLengthM, 0);
+          const eligible = region.reduce((sum, { area }) => sum + area.properties.totalEligibleLengthM, 0);
+          addProgressPin(progressPins, bounds.getCenter(), name, eligible ? 100 * explored / eligible : 0,
+            "group", () => {
+              const { lat, lng } = bounds.getCenter();
+              onExploreRegion([lat, lng], Math.max(13, map.getBoundsZoom(bounds, false, L.point(32, 170))));
+            });
+        }
+        return;
+      }
+
+      if (selectedId && !view.preview) return;
+      const occupied: L.Point[] = [];
+      entries.sort((a, b) => Number(b.area.id === homeId) - Number(a.area.id === homeId)
+        || b.area.properties.completionPercent - a.area.properties.completionPercent);
+      for (const { area, center } of entries) {
+        if (view.preview && area.id !== selectedId) continue;
+        const point = map.latLngToContainerPoint(center);
+        const { x, y } = map.getSize();
+        if (!view.preview && (point.x < 45 || point.x > x - 45 || point.y < 132 || point.y > y - 85)) continue;
+        if (occupied.some((other) => Math.abs(point.x - other.x) < 86 && Math.abs(point.y - other.y) < 50)) continue;
+        occupied.push(point);
+        addProgressPin(progressPins, center, area.properties.name, area.properties.completionPercent,
+          area.id === selectedId || area.id === homeId ? "active" : "default",
+          view.preview ? undefined : () => onSelect(area.id));
+      }
+    };
+    drawPins();
+    map.on("moveend", drawPins);
+    return () => { map.off("moveend", drawPins); };
+  }, [areas, selectedId, view.preview, homeId, onSelect, onExploreRegion, onGrouped]);
 
   useEffect(() => {
-    if (!view) return;
+    if (!areasAvailable) return;
     const { map, boundaries } = layers.current!;
     if (view.center) {
-      map.setView(view.center, 15);
+      map.setView(view.center, view.zoom ?? 15, { animate: false });
+      return;
+    }
+    if (!view.id) {
+      map.setView([47.6167, -122.329], 12.75, { animate: false });
       return;
     }
     const area = boundaries.getLayers().find(
       (layer) => layer instanceof L.Polygon && layer.feature?.id === view.id,
     );
     if (area instanceof L.Polygon && area.getBounds().isValid()) {
-      map.fitBounds(area.getBounds(), { padding: [35, 55], maxZoom: 16 });
+      const height = map.getSize().y;
+      map.fitBounds(area.getBounds(), {
+        paddingTopLeft: [24, 96],
+        paddingBottomRight: [24, view.preview ? Math.min(282, height * .55) : 92],
+        maxZoom: 16,
+        animate: false,
+      });
     }
-  }, [view]);
+  }, [view, areasAvailable]);
 
   useEffect(() => {
     const group = layers.current!.location;
     group.clearLayers();
     if (location) {
+      L.circleMarker(location, { pane: "location", radius: 17, stroke: false, fillColor: "#d7f27a", fillOpacity: .35 }).addTo(group);
       L.circleMarker(location, {
-        pane: "location", radius: 7, color: "#fff", weight: 3, fillColor: "#2579a5", fillOpacity: 1,
+        pane: "location", radius: 8, color: "#fff", weight: 2, fillColor: "#10261c", fillOpacity: 1,
       }).addTo(group);
     }
   }, [location]);
@@ -161,6 +230,40 @@ export function StreetMap({ areas, view, location, onSelect, onStatus }: Props) 
   }, [selectedId, areas, onStatus]);
 
   return <div id="map" ref={container} tabIndex={0} aria-label="Interactive map" />;
+}
+
+function addProgressPin(
+  group: L.LayerGroup, center: L.LatLng, name: string, completion: number,
+  variant: "default" | "active" | "group", onClick?: () => void,
+) {
+  const bubble = document.createElement(onClick ? "button" : "span");
+  bubble.className = "neighborhood-progress-bubble";
+  const percent = formatPercent(completion);
+  bubble.textContent = percent;
+  bubble.setAttribute("aria-label", `${name}: ${percent} complete`);
+  if (bubble instanceof HTMLButtonElement) {
+    bubble.type = "button";
+    L.DomEvent.disableClickPropagation(bubble);
+    bubble.addEventListener("click", onClick!);
+  } else {
+    bubble.setAttribute("role", "img");
+  }
+  if (variant === "group") {
+    const label = document.createElement("small");
+    label.textContent = name;
+    bubble.append(label);
+  }
+  const size: L.PointTuple = variant === "group" ? [118, 58] : [variant === "active" ? 92 : 74, 48];
+  L.marker(center, {
+    interactive: !!onClick,
+    keyboard: false,
+    icon: L.divIcon({
+      className: `neighborhood-progress-pin pin-${variant}`,
+      html: bubble,
+      iconSize: size,
+      iconAnchor: [size[0] / 2, variant === "group" ? size[1] / 2 : size[1]],
+    }),
+  }).addTo(group);
 }
 
 function inRing(x: number, y: number, ring: Position[]) {

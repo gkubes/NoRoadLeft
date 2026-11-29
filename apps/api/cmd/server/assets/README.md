@@ -24,3 +24,5 @@ python scripts/build_seattle_dataset.py seattle-cra.geojson seattle.osm.pbf \
 ```
 
 The source download URLs can serve updated data. Compare the source hashes before reusing the revision identifiers above.
+
+The web app's overview uses a smaller, geometry-only basemap derived from the same road snapshot. After rebuilding the snapshot, run `python scripts/build_map_context.py` from the repository root to refresh it.

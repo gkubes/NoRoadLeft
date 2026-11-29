@@ -1,32 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createRoot } from "react-dom/client";
 import type { LatLngTuple } from "leaflet";
-import { deleteAccount, createBrowserSession, endBrowserSession, SessionRequiredError, errorMessage, importWalk, neighborhoodsIn, seattleId, type Neighborhood, type RoadStatus } from "./api";
+import { deleteAccount, createBrowserSession, endBrowserSession, SessionRequiredError, errorMessage, importWalk, neighborhoodsIn, seattleId, type Neighborhood } from "./api";
 import { Application, type Destination } from "./Application";
-import { neighborhoodAt, roadColors, StreetMap, type MapView } from "./StreetMap";
-import { formatPercent, LocationTargetButton } from "./LiveViewControls";
+import { neighborhoodAt, StreetMap, type MapView } from "./StreetMap";
+import { formatPercent, LocationTargetButton, MapHeader } from "./LiveViewControls";
 import { HowItWorksPage, LandingPage, PrivacyPage } from "./PublicPages";
 import { takeGarminResult } from "./GarminLink";
 import "./styles.css";
 
 type Session = { cityId: string; areas: Neighborhood[] };
 
-const miles = (meters: number) => (meters / 1609.344).toFixed(2);
-
-function Progress({ area }: { area?: Neighborhood }) {
-  const progress = area?.properties;
-  return <section className="progress" aria-label="Completion">
-    <p>{progress?.name ?? "Neighborhood progress"}</p>
-    <strong id="percent">{progress ? formatPercent(progress.completionPercent) : "—"}</strong>
-    {progress && <span id="percent-label">complete</span>}
-    <progress max={100} value={progress?.completionPercent ?? 0} aria-label="Neighborhood completion" />
-    <p className="distance">{progress
-      ? `${miles(progress.exploredLengthM)} of ${miles(progress.totalEligibleLengthM)} mi explored`
-      : "Connect to see your walking progress."}</p>
-  </section>;
-}
-
-const roadStatuses: RoadStatus[] = ["completed", "partial", "unvisited"];
+const miles = (meters: number) => (meters / 1609.344).toFixed(1);
 
 function WalkMap({
   session,
@@ -35,11 +20,20 @@ function WalkMap({
   session: Session;
   onAreasChange: (areas: Neighborhood[]) => void;
 }) {
-  const [areas, setAreas] = useState(session?.areas);
-  const [view, setView] = useState<MapView | null>(() => {
-    const initial = session?.areas.find((area) => area.properties.name === "Capitol Hill") ?? session?.areas[0];
-    return initial ? { id: initial.id } : null;
+  const { areas } = session;
+  const [homeId, setHomeId] = useState(() => {
+    let savedId: string | null = null;
+    try { savedId = localStorage.getItem("noroadleft.home-neighborhood"); } catch { /* Storage is optional. */ }
+    return (areas.find(({ id }) => id === savedId)
+      ?? areas.find(({ properties }) => properties.name === "Capitol Hill") ?? areas[0])?.id;
   });
+  const [view, setView] = useState<MapView>(() => ({ id: homeId }));
+  const previewId = view.preview ? view.id : undefined;
+  const [grouped, setGrouped] = useState(false);
+  const area = areas.find(({ id }) => id === (previewId ?? view.id));
+  const progress = area?.properties;
+  const browsing = !view.id && !previewId;
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [location, setLocation] = useState<LatLngTuple | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationNotice, setLocationNotice] = useState("");
@@ -49,14 +43,29 @@ function WalkMap({
   const lifecycle = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const sortedAreas = useMemo(
-    () => areas?.slice().sort((a, b) => a.properties.name.localeCompare(b.properties.name)),
+    () => areas.slice().sort((a, b) => a.properties.name.localeCompare(b.properties.name)),
     [areas],
   );
   const selectArea = useCallback((id: string) => {
-    setNotice("");
     setLocationNotice("");
-    setView({ id });
+    setToolsOpen(false);
+    setView({ id, preview: true });
   }, []);
+
+  const exploreRegion = useCallback((center: LatLngTuple, zoom: number) => {
+    setToolsOpen(false);
+    setView({ center, zoom });
+  }, []);
+
+  function toggleNeighborhoods() {
+    setView({ id: browsing ? homeId : undefined });
+  }
+
+  function makeHome(id: string) {
+    setHomeId(id);
+    setView({ id });
+    try { localStorage.setItem("noroadleft.home-neighborhood", id); } catch { /* Storage is optional. */ }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -76,7 +85,7 @@ function WalkMap({
       if (signal.aborted) return;
       setLocating(false);
       const { latitude, longitude } = coords;
-      const area = neighborhoodAt(areas ?? [], latitude, longitude);
+      const area = neighborhoodAt(areas, latitude, longitude);
       if (!area) {
         setLocation(null);
         setLocationNotice("Your location is outside the supported Seattle neighborhoods.");
@@ -96,7 +105,7 @@ function WalkMap({
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
-    if (!file || !session || importing) return;
+    if (!file || importing) return;
     if (!/\.gpx$/i.test(file.name) || file.size > 25 * 1024 * 1024) {
       setNotice("Choose a .gpx track file no larger than 25 MiB.");
       return;
@@ -113,7 +122,6 @@ function WalkMap({
       }
       const updated = await neighborhoodsIn(session.cityId, signal);
       if (signal.aborted) return;
-      setAreas(updated);
       onAreasChange(updated);
       setNotice(result.duplicate ? "This walk was already imported." : "Walk imported. Progress updated.");
     } catch (error) {
@@ -123,35 +131,62 @@ function WalkMap({
     }
   }
 
-  return <>
-    <aside className="sidebar" aria-label="Neighborhood progress">
-      <h1>Map View</h1>
-      <label className="field" htmlFor="area">Seattle neighborhood</label>
-      <select id="area" disabled={!sortedAreas?.length} value={view?.id ?? ""}
-        onChange={(event) => selectArea(event.target.value)}>
-        {!sortedAreas?.length && <option value="">Choose a neighborhood</option>}
-        {sortedAreas?.map((area) => <option key={area.id} value={area.id}>{area.properties.name}</option>)}
-      </select>
-      <Progress area={areas?.find((area) => area.id === view?.id)} />
-      <button className="button primary" disabled={!session || importing} onClick={() => fileInput.current?.click()}>
-        Import a GPX walk
-      </button>
+  const percent = progress && formatPercent(progress.completionPercent);
+  const showGroups = grouped && !previewId;
+  const title = showGroups ? "Seattle" : progress?.name ?? "Seattle neighborhoods";
+  const subtitle = showGroups ? "Zoomed out · progress grouped" : progress
+    ? `${previewId ? "Selected on map" : "Current neighborhood"} · ${percent} explored`
+    : "Tap a percentage to explore";
+
+  return <section className="map-panel" aria-label="Seattle street map">
+    <StreetMap areas={areas} view={view} homeId={homeId} grouped={showGroups} location={location}
+      onSelect={selectArea} onExploreRegion={exploreRegion} onGrouped={setGrouped} onStatus={setRoadNotice} />
+    <div className="live-map-top">
+      <MapHeader title={title} subtitle={subtitle} expanded={browsing} onToggle={toggleNeighborhoods} />
+      <button className="map-tools-toggle" type="button" aria-label="Map tools" aria-expanded={toolsOpen}
+        onClick={() => setToolsOpen(!toolsOpen)}>⋯</button>
+      {toolsOpen && <div className="map-tools">
+        <label htmlFor="area">Seattle neighborhood</label>
+        <select id="area" value={previewId ?? view.id ?? ""} onChange={(event) => selectArea(event.target.value)}>
+          <option value="" disabled>Choose a neighborhood</option>
+          {sortedAreas.map(({ id, properties }) => <option key={id} value={id}>{properties.name}</option>)}
+        </select>
+        <button className="button primary" disabled={importing} onClick={() => fileInput.current?.click()}>
+          Import a GPX walk
+        </button>
+        <ul className="map-legend" aria-label="Street status">
+          <li>Completed</li><li>Partial</li><li>Unvisited</li>
+        </ul>
+      </div>}
+      {!toolsOpen && !showGroups && !previewId && progress && <section className="live-progress" aria-label="Completion">
+        <span>{progress.name}</span>
+        <div><strong>{percent}</strong><small>of {miles(progress.totalEligibleLengthM)} mi</small></div>
+      </section>}
       <input ref={fileInput} type="file" accept=".gpx,application/gpx+xml" hidden onChange={upload} />
-      <p className="notice" role="status">{notice}</p>
-      <p className="notice" role="status">{roadNotice}</p>
-    </aside>
-    {session && areas && <section className="map-panel" aria-label="Seattle street map">
-      <StreetMap areas={areas} view={view} location={location}
-        onSelect={selectArea} onStatus={setRoadNotice} />
+      <p className="map-notice" role="status">{notice || roadNotice}</p>
+    </div>
+    {previewId && progress ? <section className="neighborhood-sheet" aria-label="Neighborhood details">
+      <p>Neighborhood</p>
+      <h2>{progress.name}</h2>
+      <dl>
+        <div><dt>explored</dt><dd>{percent}</dd></div>
+        <div><dt>completed</dt><dd>{miles(progress.exploredLengthM)} mi</dd></div>
+        <div><dt>remaining</dt><dd>{miles(Math.max(0, progress.totalEligibleLengthM - progress.exploredLengthM))} mi</dd></div>
+      </dl>
+      <button type="button" onClick={() => makeHome(previewId)}>Make this my neighborhood <span aria-hidden="true">→</span></button>
+    </section> : <>
+      {showGroups && <p className="map-zoom-hint">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <circle cx="10" cy="10" r="6" /><path d="m14.5 14.5 5 5M7 10h6m-3-3v6" />
+        </svg>
+        Zoom in for neighborhood detail
+      </p>}
       <div className="live-location-control">
         <p className="live-location-notice" role="status">{locationNotice}</p>
         <LocationTargetButton locating={locating} onLocate={locate} />
       </div>
-      <ul className="legend" aria-label="Street status">
-        {roadStatuses.map((status) => <li key={status}><i style={{ background: roadColors[status] }} />{status}</li>)}
-      </ul>
-    </section>}
-  </>;
+    </>}
+  </section>;
 }
 
 const garminResult = takeGarminResult();

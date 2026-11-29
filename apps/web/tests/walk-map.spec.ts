@@ -10,6 +10,16 @@ const neighborhood = {
   properties: { name: "Capitol Hill", completionPercent: 25, exploredLengthM: 402, totalEligibleLengthM: 1609 },
 };
 
+const secondNeighborhood = {
+  ...neighborhood,
+  id: "central-area",
+  geometry: {
+    type: "MultiPolygon",
+    coordinates: [[[[-122.32, 47.59], [-122.29, 47.59], [-122.29, 47.61], [-122.32, 47.61], [-122.32, 47.59]]]],
+  },
+  properties: { ...neighborhood.properties, name: "Central Area", completionPercent: 19 },
+};
+
 test("sign in, locate, import a walk, refresh progress, and sign out", async ({ page, context }) => {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 47.62, longitude: -122.32 });
@@ -76,8 +86,10 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
               ...neighborhood.properties,
               completionPercent: imported ? 50 : 25,
             },
-          }],
+          }, secondNeighborhood],
         } });
+      case "/api/v1/neighborhoods/central-area/roads":
+        return route.fulfill({ json: { type: "FeatureCollection", features: [] } });
       case "/api/v1/neighborhoods/capitol-hill/roads":
         roadPages++;
         return route.fulfill({ json: {
@@ -126,9 +138,7 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
 
   await page.goto("/");
   await page.getByRole("button", { name: "Sign in with Google" }).click();
-  await expect(page.getByLabel("Seattle neighborhood")).toHaveValue("capitol-hill");
   await expect(page.getByRole("region", { name: "Completion" })).toContainText("25%");
-  await expect(page.getByRole("img", { name: "Capitol Hill: 25% complete" })).toBeVisible();
   await expect.poll(() => roadPages).toBe(2);
   await expect(page.locator(".leaflet-roads-pane canvas")).toBeVisible();
 
@@ -142,7 +152,6 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
   });
   await expect(page.getByText("Walk imported. Progress updated.")).toBeVisible();
   await expect(page.getByRole("region", { name: "Completion" })).toContainText("50%");
-  await expect(page.getByRole("img", { name: "Capitol Hill: 50% complete" })).toBeVisible();
   await expect.poll(() => roadPages).toBe(4);
 
   await page.getByRole("button", { name: "Activities" }).click();
@@ -184,12 +193,34 @@ test("sign in, locate, import a walk, refresh progress, and sign out", async ({ 
     await expect(mobileNavigation.getByRole("button", { name: label }).locator("svg")).toBeVisible();
   }
   await mobileNavigation.getByRole("button", { name: "Map" }).click();
-  await expect(mobileNavigation.getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page");
+  await expect(mobileNavigation.getByRole("button", { name: "Live" })).toHaveAttribute("aria-current", "page");
+  await expect(mobileNavigation.getByRole("button", { name: "Walks" })).toBeVisible();
+  await expect(page.locator(".map-panel")).toHaveJSProperty("clientHeight", 844);
+  const browse = page.getByRole("button", { name: "Browse Seattle neighborhoods" });
+  await browse.click();
+  await expect(page.getByText("Tap a percentage to explore")).toBeVisible();
+  await page.getByRole("button", { name: "Capitol Hill: 50% complete" }).click();
+  await expect(page.getByRole("region", { name: "Neighborhood details" })).toContainText("50%");
+  await page.getByRole("button", { name: "Make this my neighborhood" }).click();
+  await expect(page.getByRole("region", { name: "Completion" })).toContainText("50%");
+
+  const zoomOut = page.getByRole("button", { name: "Zoom out" });
+  for (let i = 0; i < 5; i++) await zoomOut.press("Enter");
+  await expect(page.getByText("Zoom in for neighborhood detail")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Central Seattle: .* complete/ })).toBeVisible();
+  await page.getByRole("button", { name: /Central Seattle: .* complete/ }).click();
+  await expect(page.getByText("Zoom in for neighborhood detail")).toBeHidden();
+
+  await page.getByRole("button", { name: "Map tools" }).click();
+  await page.getByLabel("Seattle neighborhood").selectOption("central-area");
+  await expect(page.getByRole("region", { name: "Neighborhood details" })).toContainText("Central Area");
+  await page.getByRole("button", { name: "Make this my neighborhood" }).click();
   await page.setViewportSize({ width: 1280, height: 720 });
-  await expect(page.getByLabel("Seattle neighborhood")).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Seattle neighborhood")).toBeVisible();
+  await expect(browse).toContainText("Central Area");
+  await expect(page.getByRole("region", { name: "Completion" })).toContainText("19%");
   await expect(page.getByRole("button", { name: "Sign in with Google" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Sign Out" }).click();
   await page.reload();
   await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
