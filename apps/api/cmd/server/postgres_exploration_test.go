@@ -90,11 +90,11 @@ func TestPostgresExplorationSurvivesBackendRestart(t *testing.T) {
 			}
 		}
 	})
-	verify := func(_ context.Context, token string) userID {
+	verify := func(_ context.Context, token string) signedInIdentity {
 		if token == "test-token" {
-			return user
+			return signedInIdentity{User: user}
 		}
-		return ""
+		return signedInIdentity{}
 	}
 	server := newServer(store, verify)
 	upload := uploadGPX(t, server, capitolHillTrack)

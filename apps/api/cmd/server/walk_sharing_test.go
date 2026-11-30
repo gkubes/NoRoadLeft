@@ -43,7 +43,9 @@ func sharingTestBody[T any](t *testing.T, response *httptest.ResponseRecorder) T
 
 func TestWalkSharingHistoryAndAutomaticSharing(t *testing.T) {
 	store := newUserExploration(nil)
-	server := newServer(store, func(_ context.Context, token string) userID { return userID(token) })
+	server := newServer(store, func(_ context.Context, token string) signedInIdentity {
+		return signedInIdentity{User: userID(token), DisplayName: "Google " + token}
+	})
 	owner, err := store.forUser("owner")
 	if err != nil {
 		t.Fatal(err)
@@ -89,8 +91,8 @@ func TestWalkSharingHistoryAndAutomaticSharing(t *testing.T) {
 	call("recipient", "POST", "/invites/preview", tokenBody, 200)
 	call("recipient", "POST", "/invites/preview", tokenBody, 200)
 	accepted := sharingTestBody[inviteView](t, call("recipient", "POST", "/invites/accept", claim, 200))
-	if accepted.Status != "pending_confirmation" {
-		t.Fatalf("accepted status = %q", accepted.Status)
+	if accepted.Status != "pending_confirmation" || accepted.SenderName != "Google owner" || accepted.RecipientName != "Google recipient" {
+		t.Fatalf("accepted invite = %+v", accepted)
 	}
 	call("outsider", "POST", "/invites/accept", claim, 404)
 	call("recipient", "POST", "/invites/"+created.ID+"/confirm", "", 404)
@@ -152,6 +154,19 @@ func TestWalkSharingHistoryAndAutomaticSharing(t *testing.T) {
 	call("owner", "PUT", rule, `{"enabled":true}`, 409)
 	put(time.Now(), false, 0, 10)
 	progress(5)
+	other := sharingTestBody[inviteCreated](t, call("owner", "POST", "/invites", `{"mode":"past_walks"}`, 201))
+	otherToken := strings.TrimPrefix(other.URL, "/#walk-invite=")
+	call("friend", "POST", "/invites/accept", fmt.Sprintf(`{"token":%q}`, otherToken), 200)
+	call("owner", "POST", "/invites/"+other.ID+"/confirm", "", 200)
+	path := "/connections/" + confirmed.ConnectionID
+	call("recipient", "DELETE", path, "", 404)
+	call("owner", "DELETE", path, "", 204)
+	progress(2)
+	call("owner", "POST", "/shares", manual, 404)
+	remaining := sharingTestBody[sharingPage[connectionView]](t, call("owner", "GET", "/connections", "", 200))
+	if len(remaining.Items) != 1 || remaining.Items[0].DisplayName != "Google friend" {
+		t.Fatalf("remaining connections = %+v", remaining.Items)
+	}
 	if err := store.purgeUser(context.Background(), "owner"); err != nil {
 		t.Fatal(err)
 	}
@@ -160,12 +175,14 @@ func TestWalkSharingHistoryAndAutomaticSharing(t *testing.T) {
 
 func TestWalkSharingInputValidationAndSchema(t *testing.T) {
 	store := newUserExploration(nil)
-	server := newServer(store, func(_ context.Context, token string) userID { return userID(token) })
+	server := newServer(store, func(_ context.Context, token string) signedInIdentity {
+		return signedInIdentity{User: userID(token), DisplayName: "Google " + token}
+	})
 	for _, row := range []struct {
 		method, path, body string
 		code               int
 	}{
-		{"POST", "/invites", `{"mode":"past_walks"}`, 422},
+		{"POST", "/invites", `{"mode":"past_walks"}`, 201},
 		{"POST", "/invites", `{"displayName":"A"}`, 422},
 		{"POST", "/invites", `{"mode":"past_walks","displayName":" "}`, 422},
 		{"POST", "/invites", `{"mode":"past_walks","displayName":"` + strings.Repeat("a", 80) + `"}`, 201},
@@ -176,7 +193,7 @@ func TestWalkSharingInputValidationAndSchema(t *testing.T) {
 		{"POST", "/invites/preview", `{}`, 422},
 		{"POST", "/invites/preview", `{"token":"abc"}`, 422},
 		{"POST", "/invites/preview", `{"token":"` + strings.Repeat("a", 64) + `"}`, 404},
-		{"POST", "/invites/accept", `{"token":"` + strings.Repeat("a", 64) + `"}`, 422},
+		{"POST", "/invites/accept", `{"token":"` + strings.Repeat("a", 64) + `"}`, 404},
 		{"GET", "/connections?limit=100", "", 200},
 		{"GET", "/connections?limit=101", "", 422},
 		{"GET", "/connections?limit=0", "", 422},
@@ -187,6 +204,7 @@ func TestWalkSharingInputValidationAndSchema(t *testing.T) {
 		{"POST", "/history-shares", `{}`, 422},
 		{"PUT", "/connections/" + newSharingID() + "/auto-share", `{}`, 422},
 		{"DELETE", "/shares/invalid", "", 422},
+		{"DELETE", "/connections/invalid", "", 422},
 	} {
 		sharingTestRequest(t, server, "owner", row.method, sharingAPI+row.path, row.body, row.code)
 	}
@@ -195,7 +213,7 @@ func TestWalkSharingInputValidationAndSchema(t *testing.T) {
 		`"enum":["single_walk","past_walks","future_walks","past_and_future_walks"]`,
 		`"minLength":64`, `"maxLength":64`, `"maxLength":80`, `"minimum":1`, `"maximum":100`,
 		`"keepPrivate":{"description":"Skip automatic and historical sharing for this walk.","type":"boolean"}`,
-		`"required":["enabled"]`, `"required":["activityId","connectionId"]`, `"progressWithSharedWalks"`,
+		`"required":["enabled"]`, `"required":["activityId","connectionId"]`, `"progressWithSharedWalks"`, `"operationId":"stop-sharing-with-recipient"`,
 	} {
 		if !bytes.Contains(spec, []byte(marker)) {
 			t.Errorf("OpenAPI missing %s", marker)
@@ -227,7 +245,9 @@ func TestPrivateGPXImportPreservesPrivacyOnDuplicate(t *testing.T) {
 
 func TestWalkSharingSingleInviteCancellationAndExpiry(t *testing.T) {
 	store := newUserExploration(nil)
-	server := newServer(store, func(_ context.Context, token string) userID { return userID(token) })
+	server := newServer(store, func(_ context.Context, token string) signedInIdentity {
+		return signedInIdentity{User: userID(token), DisplayName: "Google " + token}
+	})
 	owner, err := store.forUser("owner")
 	if err != nil {
 		t.Fatal(err)
@@ -325,7 +345,9 @@ func TestPostgresWalkSharingSurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	server := newServer(openStore(), func(_ context.Context, token string) userID { return userID(token) })
+	server := newServer(openStore(), func(_ context.Context, token string) signedInIdentity {
+		return signedInIdentity{User: userID(token), DisplayName: "Google " + token}
+	})
 	result := sharingTestBody[historyShare](t, sharingTestRequest(t, server, string(owner), "GET", sharingAPI+"/history-shares/"+history.ID, "", 200))
 	if result.Added != 1 || result.ConnectionID != connection.ID {
 		t.Fatalf("restored history result = %+v", result)
@@ -336,7 +358,9 @@ func TestPostgresWalkSharingSurvivesRestart(t *testing.T) {
 	}
 	path := sharingAPI + "/shares/" + shares.Items[0].ID
 	sharingTestRequest(t, server, string(friend), "DELETE", path, "", 204)
-	server = newServer(openStore(), func(_ context.Context, token string) userID { return userID(token) })
+	server = newServer(openStore(), func(_ context.Context, token string) signedInIdentity {
+		return signedInIdentity{User: userID(token), DisplayName: "Google " + token}
+	})
 	shares = sharingTestBody[sharingPage[shareView]](t, sharingTestRequest(t, server, string(friend), "GET", sharingAPI+"/shares?direction=received", "", 200))
 	if len(shares.Items) != 0 {
 		t.Fatalf("revoked share restored: %+v", shares)

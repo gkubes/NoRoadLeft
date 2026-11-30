@@ -42,6 +42,7 @@ Application endpoints use the `/api/v1` base path. `/docs`, `/openapi.*`, `/sche
 | `POST` | `/api/v1/walk-sharing/invites/{inviteId}/confirm` | `confirm-walk-sharing-invite` | Bearer or session | Confirm the person who accepted a history or future-walk invite. |
 | `DELETE` | `/api/v1/walk-sharing/invites/{inviteId}` | `cancel-walk-sharing-invite` | Bearer or session | Cancel an open invite or pending claim. |
 | `GET` | `/api/v1/walk-sharing/connections` | `list-walk-sharing-connections` | Bearer or session | List your own sharing connections. |
+| `DELETE` | `/api/v1/walk-sharing/connections/{connectionId}` | `stop-sharing-with-recipient` | Bearer or session | Revoke one outgoing connection and its past and future walk sharing. |
 | `POST` | `/api/v1/walk-sharing/shares` | `create-walk-share` | Bearer or session | Give a connected recipient credit for one completed walk. |
 | `GET` | `/api/v1/walk-sharing/shares` | `list-walk-shares` | Bearer or session | List walks you shared or received. |
 | `DELETE` | `/api/v1/walk-sharing/shares/{shareId}` | `delete-walk-share` | Bearer or session | Remove a walk from shared progress. |
@@ -125,3 +126,6 @@ Do not rewrite old change-log entries. Corrections should be recorded as a new e
 - Added optional multipart `keepPrivate` to GPX imports. Historical sharing skips those walks. Automatic sharing follows the time an activity is imported, including Garmin activities recorded earlier.
 - Added `progressWithSharedWalks` to neighborhood properties. Combined progress merges matched intervals from personal and shared walks so overlaps count once. Existing progress fields preserve personal coverage.
 - Apply history shares atomically and report the completed result. Imports already matching at the history cutoff contribute once their matching succeeds.
+
+- Use Google display names for new walk invites and acceptance. Existing sessions can refresh their names by signing in again. Older clients can still send the deprecated name field, which the server ignores.
+- Let senders revoke all past and future shares for a named recipient.

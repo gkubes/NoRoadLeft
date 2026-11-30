@@ -265,15 +265,7 @@ func (sharing *walkSharing) purge(ctx context.Context, user userID) error {
 		maps.DeleteFunc(data.Connections, func(_ string, connection sharingConnection) bool {
 			return connection.Sender == user || connection.Recipient == user
 		})
-		maps.DeleteFunc(data.Shares, func(_ string, share walkShare) bool {
-			return data.Connections[share.ConnectionID].ID == ""
-		})
-		maps.DeleteFunc(data.Revoked, func(_, connectionID string) bool {
-			return data.Connections[connectionID].ID == ""
-		})
-		maps.DeleteFunc(data.History, func(_ string, history historyShare) bool {
-			return data.Connections[history.ConnectionID].ID == ""
-		})
+		data.removeOrphanedShares()
 		return nil
 	})
 }
@@ -295,4 +287,16 @@ func (data *sharingData) shareHistory(connection sharingConnection, records map[
 	}
 	data.History[history.ID] = history
 	return history
+}
+
+func (data *sharingData) removeOrphanedShares() {
+	maps.DeleteFunc(data.Shares, func(_ string, share walkShare) bool {
+		return data.Connections[share.ConnectionID].ID == ""
+	})
+	maps.DeleteFunc(data.Revoked, func(_, connectionID string) bool {
+		return data.Connections[connectionID].ID == ""
+	})
+	maps.DeleteFunc(data.History, func(_ string, history historyShare) bool {
+		return data.Connections[history.ConnectionID].ID == ""
+	})
 }

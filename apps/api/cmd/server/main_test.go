@@ -205,9 +205,9 @@ func testUserExploration(state *apiState) *userExploration {
 
 var testUser = identityUser("test-issuer", "test-user")
 
-func verifyTestBearer(_ context.Context, token string) userID {
+func verifyTestBearer(_ context.Context, token string) signedInIdentity {
 	if token == "test-token" {
-		return testUser
+		return signedInIdentity{User: testUser}
 	}
-	return ""
+	return signedInIdentity{}
 }

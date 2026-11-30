@@ -9,15 +9,15 @@ import (
 	"time"
 )
 
-type testBrowserSessions map[[32]byte]userID
+type testBrowserSessions map[[32]byte]signedInIdentity
 
-func (s testBrowserSessions) create(_ context.Context, user userID, old, hash [32]byte, _ time.Time) error {
+func (s testBrowserSessions) create(_ context.Context, identity signedInIdentity, old, hash [32]byte, _ time.Time) error {
 	delete(s, old)
-	s[hash] = user
+	s[hash] = identity
 	return nil
 }
 
-func (s testBrowserSessions) find(_ context.Context, hash [32]byte) (userID, error) {
+func (s testBrowserSessions) find(_ context.Context, hash [32]byte) (signedInIdentity, error) {
 	return s[hash], nil
 }
 
@@ -29,11 +29,11 @@ func (s testBrowserSessions) revoke(_ context.Context, hash [32]byte) error {
 func TestBrowserSessionAndBearerAuthentication(t *testing.T) {
 	store := newUserExploration(nil)
 	store.sessions = testBrowserSessions{}
-	server, api := newAPI(store, func(_ context.Context, token string) userID {
+	server, api := newAPI(store, func(_ context.Context, token string) signedInIdentity {
 		if token == "valid" {
-			return "user"
+			return signedInIdentity{User: "user", DisplayName: "Google Name"}
 		}
-		return ""
+		return signedInIdentity{}
 	})
 	call := func(method, path, bearer, csrf string, cookie *http.Cookie, want int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -67,7 +67,7 @@ func TestBrowserSessionAndBearerAuthentication(t *testing.T) {
 		cookie.MaxAge != int(browserSessionLifetime.Seconds()) || signedIn.Header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("unexpected session cookie attributes: %s", cookie)
 	}
-	if user, _ := store.sessions.find(t.Context(), sha256.Sum256([]byte(cookie.Value))); user != "user" {
+	if user, _ := store.sessions.find(t.Context(), sha256.Sum256([]byte(cookie.Value))); user != (signedInIdentity{User: "user", DisplayName: "Google Name"}) {
 		t.Fatal("session cookie does not identify the enrolled user")
 	}
 	call("GET", "/api/v1/cities", "", "", cookie, 200)

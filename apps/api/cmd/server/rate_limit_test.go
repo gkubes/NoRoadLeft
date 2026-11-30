@@ -43,15 +43,15 @@ func TestUserRateLimitRefillsAndExpiresIdleBuckets(t *testing.T) {
 func TestAPIRateLimitSharesAccountAcrossRoutesAndCredentials(t *testing.T) {
 	store := newUserExploration(nil)
 	cookie := &http.Cookie{Name: browserSessionCookie, Value: strings.Repeat("a", 52)}
-	store.sessions = testBrowserSessions{sha256.Sum256([]byte(cookie.Value)): "first"}
-	server, api := newAPI(store, func(_ context.Context, token string) userID {
+	store.sessions = testBrowserSessions{sha256.Sum256([]byte(cookie.Value)): {User: "first"}}
+	server, api := newAPI(store, func(_ context.Context, token string) signedInIdentity {
 		switch token {
 		case "first", "refreshed":
-			return "first"
+			return signedInIdentity{User: "first"}
 		case "other":
-			return "other"
+			return signedInIdentity{User: "other"}
 		default:
-			return ""
+			return signedInIdentity{}
 		}
 	})
 	call := func(method, path, bearer string, useCookie bool) *httptest.ResponseRecorder {

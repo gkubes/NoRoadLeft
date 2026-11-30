@@ -89,11 +89,11 @@ func TestGarminOAuthProtocol(t *testing.T) {
 
 func TestGarminCallbackContract(t *testing.T) {
 	const state = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-	server, api := newAPI(newUserExploration(nil), func(_ context.Context, token string) userID {
+	server, api := newAPI(newUserExploration(nil), func(_ context.Context, token string) signedInIdentity {
 		if token == "test" {
-			return "test-user"
+			return signedInIdentity{User: "test-user"}
 		}
-		return ""
+		return signedInIdentity{}
 	})
 	tests := []struct {
 		name, query, cookie string
@@ -257,11 +257,11 @@ func TestGarminLinkPersistence(t *testing.T) {
 	})
 	store := newUserExploration(newTestExplorationStorage())
 	store.garmin = g
-	server, _ := newAPI(store, func(_ context.Context, token string) userID {
+	server, _ := newAPI(store, func(_ context.Context, token string) signedInIdentity {
 		if token == "alice" {
-			return alice
+			return signedInIdentity{User: alice}
 		}
-		return ""
+		return signedInIdentity{}
 	})
 	start := httptest.NewRequest(http.MethodPost, garminOAuthPath, nil)
 	start.Header.Set("Authorization", "Bearer alice")

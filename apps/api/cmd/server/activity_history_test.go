@@ -29,8 +29,8 @@ func TestActivityHistoryPaginatesSavedImportsForTheAuthenticatedUser(t *testing.
 		t.Fatal(err)
 	}
 
-	server, api := newAPI(newUserExploration(storage), func(_ context.Context, token string) userID {
-		return map[string]userID{"alice": alice, "bob": bob}[token]
+	server, api := newAPI(newUserExploration(storage), func(_ context.Context, token string) signedInIdentity {
+		return signedInIdentity{User: map[string]userID{"alice": alice, "bob": bob}[token]}
 	})
 	request := func(token, query string, status int) *httptest.ResponseRecorder {
 		t.Helper()

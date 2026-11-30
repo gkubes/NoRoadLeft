@@ -48,8 +48,8 @@ func TestAccountDeletionUnenrollsAndPurgesOnlyTheCaller(t *testing.T) {
 	store.deletions = queue
 	alice := identityUser("test", "alice")
 	bob := identityUser("test", "bob")
-	verify := func(_ context.Context, token string) userID {
-		return map[string]userID{"alice": alice, "bob": bob}[token]
+	verify := func(_ context.Context, token string) signedInIdentity {
+		return signedInIdentity{User: map[string]userID{"alice": alice, "bob": bob}[token]}
 	}
 	server, api := newAPI(store, verify)
 	request := func(method, path, token string, status int) {
@@ -160,7 +160,7 @@ func TestPostgresDeletionSurvivesReconnection(t *testing.T) {
 	user := identityUser("deletion-test", t.TempDir())
 	hash := sha256.Sum256([]byte(user))
 	sessions := postgresBrowserSessions{db: queue.db}
-	if err := sessions.create(ctx, user, [32]byte{}, hash, time.Now().Add(time.Hour)); err != nil {
+	if err := sessions.create(ctx, signedInIdentity{User: user, DisplayName: "Google Name"}, [32]byte{}, hash, time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -191,7 +191,7 @@ func TestPostgresDeletionSurvivesReconnection(t *testing.T) {
 	}
 	defer reopened.db.Close()
 	sessions = postgresBrowserSessions{db: reopened.db}
-	if authenticated, err := sessions.find(ctx, hash); err != nil || authenticated != user {
+	if authenticated, err := sessions.find(ctx, hash); err != nil || authenticated != (signedInIdentity{User: user, DisplayName: "Google Name"}) {
 		t.Fatalf("browser session was lost after reconnecting: %v", err)
 	}
 	pending, err := reopened.pending(ctx)
@@ -201,10 +201,10 @@ func TestPostgresDeletionSurvivesReconnection(t *testing.T) {
 	if err := reopened.complete(ctx, user); err != nil {
 		t.Fatal(err)
 	}
-	if authenticated, err := sessions.find(ctx, hash); err != nil || authenticated != "" {
+	if authenticated, err := sessions.find(ctx, hash); err != nil || authenticated.User != "" {
 		t.Fatalf("browser session survived account cleanup: %v", err)
 	}
-	if err := sessions.create(ctx, user, [32]byte{}, hash, time.Now().Add(time.Hour)); !errors.Is(err, errBrowserAccountDeleted) {
+	if err := sessions.create(ctx, signedInIdentity{User: user, DisplayName: "Google Name"}, [32]byte{}, hash, time.Now().Add(time.Hour)); !errors.Is(err, errBrowserAccountDeleted) {
 		t.Fatalf("unenrolled account session creation returned %v", err)
 	}
 	if err := reopened.request(ctx, user); err != nil {

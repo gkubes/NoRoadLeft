@@ -50,12 +50,15 @@ func TestGoogleBearerProtectsV1(t *testing.T) {
 			if tc.change != nil {
 				tc.change(&claims)
 			}
-			token, err := jwt.Signed(signer).Claims(claims).Serialize()
+			token, err := jwt.Signed(signer).Claims(claims).Claims(map[string]any{"name": " Alex Example "}).Serialize()
 			if err != nil {
 				t.Fatal(err)
 			}
 			assertBearerStatus(t, mux, tc.status, "Bearer "+token)
 			if tc.name == "valid" {
+				if got := googleBearer(clientID, keys)(t.Context(), token).DisplayName; got != "Alex Example" {
+					t.Fatalf("verified display name = %q", got)
+				}
 				assertBearerStatus(t, mux, http.StatusUnauthorized, "Bearer "+token, "Bearer "+token)
 				untrustedKeys := &oidc.StaticKeySet{}
 				untrustedMux, _ := newAPI(nil, googleBearer(clientID, untrustedKeys))
@@ -94,7 +97,7 @@ func TestConfigureBearerRequiresGoogleClientID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if verify(context.Background(), "local-token") != "" {
+	if verify(context.Background(), "local-token").User != "" {
 		t.Fatal("Google authentication accepted an API token")
 	}
 }

@@ -51,7 +51,6 @@ export function currentWalkInvite() {
 
 function InviteLink({ activityId, onCreated }: { activityId?: string; onCreated?: () => void }) {
   const [mode, setMode] = useState<Mode>(activityId ? "single_walk" : "future_walks");
-  const [name, setName] = useState("");
   const [link, setLink] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -62,7 +61,7 @@ function InviteLink({ activityId, onCreated }: { activityId?: string; onCreated?
     setLink("");
     try {
       const result = await walkSharingRequest<{ inviteUrl: string }>("/invites", "POST", {
-        mode, activityId, displayName: name.trim(),
+        mode, activityId,
       });
       setLink(new URL(result.inviteUrl, window.location.origin).href);
       onCreated?.();
@@ -74,13 +73,12 @@ function InviteLink({ activityId, onCreated }: { activityId?: string; onCreated?
   }
 
   return <form className="walk-sharing-form" onSubmit={(event) => { event.preventDefault(); void create(); }}>
-    <label>Your name on the invite<input required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /></label>
     {!activityId && <label>Walks to share<select value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
       <option value="future_walks">Future walks</option>
       <option value="past_walks">Past walks</option>
       <option value="past_and_future_walks">Past and future walks</option>
     </select></label>}
-    <button type="submit" className="button primary" disabled={busy || !name.trim()}>Create invite link</button>
+    <button type="submit" className="button primary" disabled={busy}>Create invite link</button>
     {link && <>
       <label>Private invite link<input readOnly value={link} onFocus={(event) => event.target.select()} /></label>
       <button type="button" className="button" onClick={async () => {
@@ -94,7 +92,6 @@ function InviteLink({ activityId, onCreated }: { activityId?: string; onCreated?
 
 function JoinInvite({ token, onClose }: { token: string; onClose: () => void }) {
   const [invite, setInvite] = useState<Invite>();
-  const [name, setName] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -109,7 +106,7 @@ function JoinInvite({ token, onClose }: { token: string; onClose: () => void }) 
     setBusy(true);
     setNotice("");
     try {
-      const result = await walkSharingRequest<Invite>("/invites/accept", "POST", { token, displayName: name.trim() });
+      const result = await walkSharingRequest<Invite>("/invites/accept", "POST", { token });
       setInvite(result);
       onClose();
       setNotice(result.status === "pending_confirmation"
@@ -126,8 +123,7 @@ function JoinInvite({ token, onClose }: { token: string; onClose: () => void }) 
     <h3>Walk sharing invitation</h3>
     {invite?.status === "open" && <form className="walk-sharing-form" onSubmit={(event) => { event.preventDefault(); void accept(); }}>
       <p>{invite.senderDisplayName} wants to share {modeLabel[invite.mode].toLowerCase()} with you.</p>
-      <label>Your name for the sender<input required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /></label>
-      <button className="button primary" disabled={busy || !name.trim()}>Accept invite</button>
+      <button className="button primary" disabled={busy}>Accept invite</button>
     </form>}
     {notice && <p role="status">{notice}</p>}
     <button type="button" className="button" onClick={() => { onClose(); setInvite(undefined); setNotice("Invitation closed."); }}>Close invitation</button>
@@ -253,6 +249,12 @@ export function WalkSharingSettings() {
             }, person.autoShareEnabled ? "Auto-sharing paused." : "Auto-sharing enabled.")}>
               {person.autoShareEnabled ? "Pause auto-sharing" : "Resume auto-sharing"}
             </button>}
+            <button type="button" className="button" disabled={busy} aria-label={`Stop sharing with ${person.displayName}`} onClick={() => {
+              if (!window.confirm(`Stop sharing with ${person.displayName}? This removes your shared walks from their combined progress and stops future sharing.`)) return;
+              void act(async () => {
+                await walkSharingRequest(`/connections/${person.connectionId}`, "DELETE");
+              }, `Stopped sharing walks with ${person.displayName}.`);
+            }}>Stop sharing</button>
           </>}
           {person.direction === "received" && person.autoShareApproved && <button type="button" className="button" disabled={busy}
             onClick={() => void act(async () => { await walkSharingRequest(rule, "DELETE"); }, "Future walks turned off.")}>Stop receiving future walks</button>}

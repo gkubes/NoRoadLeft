@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -26,7 +27,7 @@ type inviteCreateInput struct {
 	Body struct {
 		Mode        string `json:"mode" enum:"single_walk,past_walks,future_walks,past_and_future_walks"`
 		ActivityID  string `json:"activityId,omitempty" format:"uuid"`
-		DisplayName string `json:"displayName" minLength:"1" maxLength:"80" pattern:"\\S" doc:"Name shown to the invited person."`
+		DisplayName string `json:"displayName,omitempty" deprecated:"true" minLength:"1" maxLength:"80" pattern:"\\S" doc:"Deprecated. The server uses the verified Google name."`
 	}
 }
 type WalkInviteToken struct {
@@ -36,7 +37,7 @@ type invitePreviewInput struct{ Body WalkInviteToken }
 type inviteAcceptInput struct {
 	Body struct {
 		WalkInviteToken
-		DisplayName string `json:"displayName" minLength:"1" maxLength:"80" pattern:"\\S" doc:"Name shown to the sender."`
+		DisplayName string `json:"displayName,omitempty" deprecated:"true" minLength:"1" maxLength:"80" pattern:"\\S" doc:"Deprecated. The server uses the verified Google name."`
 	}
 }
 type invitePath struct {
@@ -111,6 +112,10 @@ func (invite sharingInvite) view() inviteView {
 	return inviteView{invite.ID, invite.Mode, invite.Status, invite.SenderName, invite.RecipientName, invite.ExpiresAt}
 }
 
+func sharingNameRequired() error {
+	return huma.Error409Conflict("Sign out and sign back in with a Google account that has a display name to use walk invites.")
+}
+
 func sharingNotFound() error { return huma.Error404NotFound("Walk sharing resource not found") }
 
 func sharingResult[T any](value T, err error) (*sharingResponse[T], error) {
@@ -175,12 +180,18 @@ func registerWalkSharing(api huma.API, store *userExploration, secure func(huma.
 		})
 		return operation
 	}
-	huma.Register(api, op("create-walk-sharing-invite", "POST", "/invites", 201, "Activity ID is required for single_walk and must be omitted for other modes. Only the owner can share a completed activity."), func(ctx context.Context, in *inviteCreateInput) (*sharingResponse[inviteCreated], error) {
+	create := op("create-walk-sharing-invite", "POST", "/invites", 201, "Activity ID is required only for single_walk. Only the owner can share a completed activity. The sender name comes from their verified Google identity.")
+	create.Errors = append(create.Errors, 409)
+	huma.Register(api, create, func(ctx context.Context, in *inviteCreateInput) (*sharingResponse[inviteCreated], error) {
 		if (in.Body.Mode == "single_walk") != (in.Body.ActivityID != "") {
 			return nil, huma.Error422UnprocessableEntity("Activity ID is required only for a single walk",
 				&huma.ErrorDetail{Location: "body.activityId", Message: "Provide an activity ID for single_walk only."})
 		}
-		owner := sharingUser(ctx)
+		identity := identityFromContext(ctx)
+		if identity.DisplayName == "" {
+			return nil, sharingNameRequired()
+		}
+		owner := identity.User
 		if in.Body.ActivityID != "" {
 			records, err := store.sharingActivities(owner)
 			if err != nil || records[in.Body.ActivityID].Status != "completed" {
@@ -193,7 +204,7 @@ func registerWalkSharing(api huma.API, store *userExploration, secure func(huma.
 		token := hex.EncodeToString(randBytes())
 		now := time.Now().UTC()
 		invite := sharingInvite{ID: newSharingID(), Digest: inviteDigest(token), Mode: in.Body.Mode, ActivityID: in.Body.ActivityID,
-			Sender: owner, SenderName: strings.TrimSpace(in.Body.DisplayName), Status: "open", ExpiresAt: now.Add(7 * 24 * time.Hour)}
+			Sender: owner, SenderName: identity.DisplayName, Status: "open", ExpiresAt: now.Add(7 * 24 * time.Hour)}
 		err := store.changeSharing(ctx, func(data *sharingData) error {
 			for digest, existing := range data.Invites {
 				if !now.Before(existing.ExpiresAt) {
@@ -211,16 +222,20 @@ func registerWalkSharing(api huma.API, store *userExploration, secure func(huma.
 		invite, err := store.eligibleInvite(ctx, &store.sharing.data, in.Body.Token)
 		return sharingResult(invite.view(), err)
 	})
-	accept := op("accept-walk-sharing-invite", "POST", "/invites/accept", 200, "An explicit, signed-in claim consumes the token. History and future scopes require sender confirmation.")
+	accept := op("accept-walk-sharing-invite", "POST", "/invites/accept", 200, "An explicit, signed-in claim consumes the token. The recipient name comes from their verified Google identity. History and future scopes require sender confirmation.")
 	accept.Errors = append(accept.Errors, 409)
 	huma.Register(api, accept, func(ctx context.Context, in *inviteAcceptInput) (*sharingResponse[inviteView], error) {
+		identity := identityFromContext(ctx)
+		if identity.DisplayName == "" {
+			return nil, sharingNameRequired()
+		}
 		var result inviteView
 		err := store.changeSharing(ctx, func(data *sharingData) error {
 			invite, err := store.eligibleInvite(ctx, data, in.Body.Token)
 			if err != nil {
 				return err
 			}
-			invite.Recipient, invite.RecipientName = sharingUser(ctx), strings.TrimSpace(in.Body.DisplayName)
+			invite.Recipient, invite.RecipientName = identity.User, identity.DisplayName
 			invite.Status = "pending_confirmation"
 			if invite.Mode == "single_walk" {
 				connection := data.connection(invite)
@@ -349,6 +364,21 @@ func registerSharingConnections(api huma.API, store *userExploration, op func(st
 			}
 		}
 		return sharingResult(sharingPageOf(items, *in, func(item connectionView) string { return item.ID }), nil)
+	})
+	huma.Register(api, op("stop-sharing-with-recipient", "DELETE", "/connections/{connectionId}", 204, "Remove your outgoing connection and revoke its past and future walk sharing."), func(ctx context.Context, in *WalkSharingConnectionPath) (*struct{}, error) {
+		err := store.changeSharing(ctx, func(data *sharingData) error {
+			connection := data.Connections[in.ID]
+			if connection.Sender != sharingUser(ctx) {
+				return sharingNotFound()
+			}
+			delete(data.Connections, in.ID)
+			maps.DeleteFunc(data.Invites, func(_ string, invite sharingInvite) bool {
+				return invite.Sender == connection.Sender && invite.Recipient == connection.Recipient
+			})
+			data.removeOrphanedShares()
+			return nil
+		})
+		return sharingEmpty(err)
 	})
 	createShare := op("create-walk-share", "POST", "/shares", 201, "Share one completed activity with an existing outgoing connection. Removing a share prevents re-sharing the same activity to that connection.")
 	createShare.Errors = append(createShare.Errors, 409)

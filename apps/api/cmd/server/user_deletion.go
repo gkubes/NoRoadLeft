@@ -59,6 +59,7 @@ func openUserDeletions(ctx context.Context, dsn string) (*postgresUserDeletions,
 			user_id text NOT NULL,
 			expires_at timestamptz NOT NULL
 		);
+		ALTER TABLE browser_sessions ADD COLUMN IF NOT EXISTS display_name text NOT NULL DEFAULT '';
 		CREATE INDEX IF NOT EXISTS browser_sessions_expires_idx ON browser_sessions (expires_at);
 		CREATE INDEX IF NOT EXISTS browser_sessions_user_idx ON browser_sessions (user_id);
 		CREATE TABLE IF NOT EXISTS pending_user_deletes (

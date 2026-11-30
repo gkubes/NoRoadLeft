@@ -12,8 +12,8 @@ func TestV1ExplorationIsScopedToTheAuthenticatedUser(t *testing.T) {
 	storage := newTestExplorationStorage()
 	a := identityUser("test-issuer", "a")
 	b := identityUser("test-issuer", "b")
-	verify := func(_ context.Context, token string) userID {
-		return map[string]userID{"a": a, "b": b}[token]
+	verify := func(_ context.Context, token string) signedInIdentity {
+		return signedInIdentity{User: map[string]userID{"a": a, "b": b}[token]}
 	}
 	store := newUserExploration(storage)
 	server := newServer(store, verify)

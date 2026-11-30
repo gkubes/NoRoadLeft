@@ -22,14 +22,14 @@ const (
 )
 
 type browserSessions interface {
-	create(context.Context, userID, [32]byte, [32]byte, time.Time) error
-	find(context.Context, [32]byte) (userID, error)
+	create(context.Context, signedInIdentity, [32]byte, [32]byte, time.Time) error
+	find(context.Context, [32]byte) (signedInIdentity, error)
 	revoke(context.Context, [32]byte) error
 }
 
 type postgresBrowserSessions struct{ db *sql.DB }
 
-func (s postgresBrowserSessions) create(ctx context.Context, user userID, old, hash [32]byte, expires time.Time) error {
+func (s postgresBrowserSessions) create(ctx context.Context, identity signedInIdentity, old, hash [32]byte, expires time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -39,9 +39,9 @@ func (s postgresBrowserSessions) create(ctx context.Context, user userID, old, h
 		return err
 	}
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO browser_sessions (token_hash, user_id, expires_at)
-		SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM pending_user_deletes WHERE user_id = $2)
-	`, hash[:], user, expires)
+		INSERT INTO browser_sessions (token_hash, user_id, expires_at, display_name)
+		SELECT $1, $2, $3, $4 WHERE NOT EXISTS (SELECT 1 FROM pending_user_deletes WHERE user_id = $2)
+	`, hash[:], identity.User, expires, identity.DisplayName)
 	if err != nil {
 		return err
 	}
@@ -53,13 +53,13 @@ func (s postgresBrowserSessions) create(ctx context.Context, user userID, old, h
 
 var errBrowserAccountDeleted = errors.New("account is unenrolled")
 
-func (s postgresBrowserSessions) find(ctx context.Context, hash [32]byte) (userID, error) {
-	var user userID
-	err := s.db.QueryRowContext(ctx, "SELECT user_id FROM browser_sessions WHERE token_hash = $1 AND expires_at > now()", hash[:]).Scan(&user)
+func (s postgresBrowserSessions) find(ctx context.Context, hash [32]byte) (signedInIdentity, error) {
+	var identity signedInIdentity
+	err := s.db.QueryRowContext(ctx, "SELECT user_id, display_name FROM browser_sessions WHERE token_hash = $1 AND expires_at > now()", hash[:]).Scan(&identity.User, &identity.DisplayName)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+		return signedInIdentity{}, nil
 	}
-	return user, err
+	return identity, err
 }
 
 func (s postgresBrowserSessions) revoke(ctx context.Context, hash [32]byte) error {
@@ -108,12 +108,12 @@ func registerBrowserSession(api huma.API, store *userExploration, verify bearerV
 		if store.sessions == nil {
 			return nil, huma.Error503ServiceUnavailable("Browser sessions are unavailable")
 		}
-		user := ctx.Value(authenticatedUserKey{}).(userID)
+		identity := identityFromContext(ctx)
 		old, _ := ctx.Value(browserSessionHashKey{}).([32]byte)
 		token := rand.Text() + rand.Text()
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
-		err := store.sessions.create(ctx, user, old, sha256.Sum256([]byte(token)), time.Now().Add(browserSessionLifetime))
+		err := store.sessions.create(ctx, identity, old, sha256.Sum256([]byte(token)), time.Now().Add(browserSessionLifetime))
 		if errors.Is(err, errBrowserAccountDeleted) {
 			return nil, huma.Error403Forbidden("This account is unenrolled")
 		}
